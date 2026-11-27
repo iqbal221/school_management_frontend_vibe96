@@ -44,8 +44,8 @@ export interface IUser {
   userId: string;
   role: string;
   password: string;
-  name: String;
-  religion: string;
+  name: string;
+  religious: string;
   gender: string;
   email: string;
   contactNo: string;
@@ -151,6 +151,7 @@ export interface IRevenue {
 export interface IAuthorization {
   id: string;
   studentIdNumber?: string;
+  studentId:string;
   status: boolean;
   createdAt: string;
   updatedAt: string;

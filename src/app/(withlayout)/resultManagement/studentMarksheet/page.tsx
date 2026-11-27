@@ -1,618 +1,370 @@
 
+
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
-import {
-  BookOpen,
-  CheckCircle2,
-  ChevronDown,
-  FileSearch,
-  GraduationCap,
-  Loader2,
-  Printer,
-  RotateCcw,
-  Search,
-  UserRound,
-  Users,
-} from "lucide-react";
+import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { ChevronDown, FileSearch, Loader2, Printer, RotateCcw, Search } from "lucide-react";
 import { useReactToPrint } from "react-to-print";
 import { toast } from "react-toastify";
-
 import StudentMarksheet from "@/components/StudentResult/StudentMarksheet";
 import { useStudentsQuery } from "@/redux/api/studentApi";
 
+// --------------------------------------------------
+// Constants & types
+// --------------------------------------------------
+
+const FOCUS_RING =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2";
+
+const CONTROL_CLASS =
+  "h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 transition-colors hover:border-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400";
+
+const STUDENTS_QUERY = { limit: 100, page: 1, sortBy: "", sortOrder: "" };
+
+// Controls the paper itself. Applied only when printing.
+const PRINT_PAGE_STYLE = `
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  @media print {
+    html, body {
+      background: #ffffff !important;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+  }
+`;
+
 interface Student {
-  _id?: string;
   id?: string;
+  _id?: string;
   name?: string;
   admission?: string | number;
   roll?: string | number;
 }
 
-interface StudentSelection {
+interface Selection {
   name: string;
   admission: string;
   roll: string;
 }
 
-const StudentMarksheetPage = () => {
-  // Ref for the complete printable marksheet section.
-  const printRef = useRef<HTMLDivElement | null>(null);
+const EMPTY_SELECTION: Selection = { name: "", admission: "", roll: "" };
 
-  // Keep this separate if StudentMarksheet uses its own componentRef.
-  const componentRef = useRef<HTMLDivElement | null>(null);
+// --------------------------------------------------
+// Helpers
+// --------------------------------------------------
 
-  const [formSelectData, setFormSelectData] =
-    useState<StudentSelection>({
-      name: "",
-      admission: "",
-      roll: "",
-    });
-
-  const [studentInfo, setStudentInfo] = useState<Student[]>([]);
-
-  const query = useMemo(
-    () => ({
-      limit: 100,
-      page: 1,
-      sortBy: "",
-      sortOrder: "",
-    }),
-    [],
+const uniqueSorted = (values: string[]) =>
+  Array.from(new Set(values)).sort((a, b) =>
+    a.localeCompare(b, undefined, { numeric: true }),
   );
 
-  const {
-    data,
-    isLoading,
-    isError,
-  } = useStudentsQuery(query);
+const present = (value: unknown) => value !== undefined && value !== null && String(value).trim() !== "";
 
-  const studentData: Student[] = data?.students ?? [];
+// --------------------------------------------------
+// Small UI pieces
+// --------------------------------------------------
 
-  // Get unique student names.
-  const uniqueStudentNames = useMemo(
-    () =>
-      Array.from(
-        new Set(
-          studentData
-            .map((student) => student.name?.trim())
-            .filter(
-              (name): name is string => Boolean(name),
-            ),
-        ),
-      ),
-    [studentData],
-  );
-
-  // Get available classes for the selected student.
-  const availableClasses = useMemo(() => {
-    if (!formSelectData.name) return [];
-
-    return Array.from(
-      new Set(
-        studentData
-          .filter(
-            (student) =>
-              student.name?.trim() === formSelectData.name,
-          )
-          .map((student) => student.admission)
-          .filter(
-            (admission): admission is string | number =>
-              admission !== undefined &&
-              admission !== null &&
-              String(admission).trim() !== "",
-          )
-          .map(String),
-      ),
-    );
-  }, [studentData, formSelectData.name]);
-
-  // Get available rolls for the selected student and class.
-  const availableRolls = useMemo(() => {
-    if (!formSelectData.name || !formSelectData.admission) {
-      return [];
-    }
-
-    return Array.from(
-      new Set(
-        studentData
-          .filter(
-            (student) =>
-              student.name?.trim() === formSelectData.name &&
-              String(student.admission) ===
-                formSelectData.admission,
-          )
-          .map((student) => student.roll)
-          .filter(
-            (roll): roll is string | number =>
-              roll !== undefined &&
-              roll !== null &&
-              String(roll).trim() !== "",
-          )
-          .map(String),
-      ),
-    );
-  }, [
-    studentData,
-    formSelectData.name,
-    formSelectData.admission,
-  ]);
-
-  // Find the currently selected student.
-  const selectedStudent = useMemo(
-    () =>
-      studentData.find(
-        (student) =>
-          student.name?.trim() === formSelectData.name &&
-          String(student.admission) ===
-            formSelectData.admission &&
-          String(student.roll) === formSelectData.roll,
-      ),
-    [
-      studentData,
-      formSelectData.name,
-      formSelectData.admission,
-      formSelectData.roll,
-    ],
-  );
-
-  const hasResult = studentInfo.length > 0;
-
-  // Print only the selected marksheet.
-  const handlePrint = useReactToPrint({
-    contentRef: printRef,
-    documentTitle: `Student-Marksheet-${formSelectData.roll || "Student"}`,
-    pageStyle: `
-      @page {
-        size: A4 portrait;
-        margin: 10mm;
-      }
-
-      html,
-      body {
-        margin: 0 !important;
-        padding: 0 !important;
-        background: #ffffff !important;
-        print-color-adjust: exact !important;
-        -webkit-print-color-adjust: exact !important;
-      }
-
-      body {
-        font-family: Arial, Helvetica, sans-serif;
-      }
-
-      .no-print {
-        display: none !important;
-      }
-
-      #print-marksheet {
-        width: 100% !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        border: none !important;
-        border-radius: 0 !important;
-        box-shadow: none !important;
-        overflow: visible !important;
-        background: #ffffff !important;
-      }
-
-      #print-marksheet * {
-        visibility: visible !important;
-      }
-
-      #print-marksheet table {
-        width: 100%;
-        border-collapse: collapse;
-      }
-
-      #print-marksheet tr,
-      #print-marksheet img {
-        break-inside: avoid;
-        page-break-inside: avoid;
-      }
-
-      #print-marksheet .no-print {
-        display: none !important;
-      }
-    `,
-    onPrintError: (location, error) => {
-      console.error(`Print error at ${location}:`, error);
-      toast.error("Failed to print the marksheet.");
-    },
-  });
-
-  // Handle dropdown changes.
-  const handleChange = (
-    e: React.ChangeEvent<HTMLSelectElement>,
-  ) => {
-    const { name, value } = e.target;
-
-    setFormSelectData((previous) => {
-      if (name === "name") {
-        return {
-          name: value,
-          admission: "",
-          roll: "",
-        };
-      }
-
-      if (name === "admission") {
-        return {
-          ...previous,
-          admission: value,
-          roll: "",
-        };
-      }
-
-      return {
-        ...previous,
-        roll: value,
-      };
-    });
-
-    // Clear previous result when selection changes.
-    setStudentInfo([]);
-  };
-
-  // Find the selected student's marksheet.
-  const handleSubmit = (
-    e: React.FormEvent<HTMLFormElement>,
-  ) => {
-    e.preventDefault();
-
-    const { name, admission, roll } = formSelectData;
-
-    if (!name || !admission || !roll) {
-      toast.warning(
-        "Please select student name, class, and roll number.",
-      );
-      return;
-    }
-
-    const result = studentData.filter(
-      (student) =>
-        student.name?.trim() === name &&
-        String(student.admission) === admission &&
-        String(student.roll) === roll,
-    );
-
-    setStudentInfo(result);
-
-    if (result.length === 0) {
-      toast.info(
-        "No student found for the selected information.",
-      );
-    }
-  };
-
-  // Reset filters and marksheet.
-  const handleReset = () => {
-    setFormSelectData({
-      name: "",
-      admission: "",
-      roll: "",
-    });
-
-    setStudentInfo([]);
-  };
-
-  return (
-    <div className="min-h-screen bg-slate-50 px-3 py-5 sm:px-5 lg:px-6">
-      <div className="mx-auto w-full max-w-7xl">
-        {/* Page header */}
-        <div className="no-print mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-blue-600 text-white shadow-md shadow-indigo-200">
-              <GraduationCap className="h-6 w-6" />
-            </div>
-
-            <div>
-              <h1 className="text-xl font-bold tracking-tight text-slate-800 sm:text-3xl">
-                Student Marksheet
-              </h1>
-              
-            </div>
-          </div>
-
-          <div className="flex w-fit items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
-            <Users className="h-4 w-4 text-indigo-500" />
-            <span className="text-xs font-semibold text-slate-600">
-              Students: {studentData.length}
-            </span>
-          </div>
-        </div>
-
-        {/* Search panel */}
-        <div className="no-print mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="border-b border-indigo-100 bg-gradient-to-r from-indigo-50 via-white to-blue-50 px-5 py-4 sm:px-6">
-            <div className="flex items-center gap-3">
-              <div className="h-8 w-1 rounded-full bg-indigo-600" />
-              <div>
-                <h2 className="font-bold text-slate-800">
-                  Find Student Result
-                </h2>
-             
-              </div>
-            </div>
-          </div>
-
-          <form
-            onSubmit={handleSubmit}
-            className="p-4 sm:p-6"
-          >
-            <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <SelectField
-                label="Student Name"
-                icon={<UserRound className="h-4 w-4" />}
-                name="name"
-                value={formSelectData.name}
-                placeholder={
-                  isLoading
-                    ? "Loading students..."
-                    : "Select student"
-                }
-                options={uniqueStudentNames}
-                disabled={isLoading || isError}
-                onChange={handleChange}
-              />
-
-              <SelectField
-                label="Student Class"
-                icon={<BookOpen className="h-4 w-4" />}
-                name="admission"
-                value={formSelectData.admission}
-                placeholder={
-                  formSelectData.name
-                    ? "Select class"
-                    : "Select student first"
-                }
-                options={availableClasses}
-                disabled={
-                  !formSelectData.name ||
-                  isLoading ||
-                  isError
-                }
-                onChange={handleChange}
-              />
-
-              <SelectField
-                label="Student Roll"
-                icon={<Users className="h-4 w-4" />}
-                name="roll"
-                value={formSelectData.roll}
-                placeholder={
-                  formSelectData.admission
-                    ? "Select roll"
-                    : "Select class first"
-                }
-                options={availableRolls}
-                disabled={
-                  !formSelectData.admission ||
-                  isLoading ||
-                  isError
-                }
-                onChange={handleChange}
-              />
-
-              <div className="flex items-end gap-2">
-                <button
-                  type="submit"
-                  disabled={
-                    isLoading ||
-                    isError ||
-                    !formSelectData.name ||
-                    !formSelectData.admission ||
-                    !formSelectData.roll
-                  }
-                  className="flex h-12 min-w-0 flex-1 items-center justify-center gap-2  bg-gradient-to-r from-indigo-600 to-blue-600 px-3 text-sm font-bold text-white shadow-md shadow-indigo-200/60 transition hover:-translate-y-0.5 hover:from-indigo-700 hover:to-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <Search className="h-4 w-4 shrink-0" />
-                  <span>Find Result</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleReset}
-                  title="Reset"
-                  aria-label="Reset student selection"
-                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-700"
-                >
-                  <RotateCcw className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-
-            {/* Loading state */}
-            {isLoading && (
-              <p className="mt-4 flex items-center gap-2 text-sm text-indigo-600">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Loading student records...
-              </p>
-            )}
-
-            {/* Error state */}
-            {isError && (
-              <p
-                role="alert"
-                className="mt-4 text-sm text-rose-600"
-              >
-                Unable to load student records. Please try again.
-              </p>
-            )}
-
-           
-          </form>
-        </div>
-
-        {/* Marksheet and print button */}
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          {isLoading ? (
-            <LoadingState />
-          ) : hasResult ? (
-            <>
-              {/* Toolbar: excluded from printing */}
-              <div className="no-print flex flex-col gap-3 border-b border-slate-200 bg-gradient-to-r from-indigo-50 via-white to-blue-50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-                <div>
-                  <h2 className="font-bold text-slate-800">
-                    Marksheet Preview
-                  </h2>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Review the result before printing.
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => handlePrint()}
-                  className="flex h-11 items-center justify-center gap-2 px-5 text-sm font-bold text-black shadow-md transition hover:-translate-y-0.5 hover:from-indigo-700 hover:to-blue-700 focus:outline-none focus:ring-4 focus:ring-indigo-100"
-                >
-                  <Printer className="h-4 w-4" />
-                  Print Marksheet
-                </button>
-              </div>
-
-              {/* Only this section is printed */}
-              <div
-                id="print-marksheet"
-                ref={printRef}
-                className="marksheet-print-area min-h-[400px] bg-white p-3 sm:p-6"
-              >
-                <StudentMarksheet
-                  studentInfo={studentInfo}
-                  componentRef={componentRef}
-                />
-              </div>
-            </>
-          ) : (
-            <EmptyMarksheetState />
-          )}
-        </div>
-      </div>
-    </div>
-  );
-};
-
-/* ================================================================
-   SELECT FIELD
-================================================================ */
-
-interface SelectFieldProps {
+type SelectFieldProps = {
+  id: string;
   label: string;
-  name: string;
+  name: keyof Selection;
   value: string;
   placeholder: string;
-  options: Array<string | number>;
-  icon: React.ReactNode;
+  options: string[];
   disabled?: boolean;
-  onChange: (
-    e: React.ChangeEvent<HTMLSelectElement>,
-  ) => void;
-}
+  onChange: (e: ChangeEvent<HTMLSelectElement>) => void;
+};
 
 const SelectField = ({
+  id,
   label,
   name,
   value,
   placeholder,
   options,
-  icon,
-  disabled,
+  disabled = false,
   onChange,
-}: SelectFieldProps) => {
-  const id = `student-result-${name}`;
+}: SelectFieldProps) => (
+  <div className="min-w-0">
+    <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-slate-700">
+      {label}
+    </label>
+
+    <div className="relative">
+      <select
+        id={id}
+        name={name}
+        value={value}
+        onChange={onChange}
+        disabled={disabled}
+        className={`${CONTROL_CLASS} appearance-none pr-9`}
+      >
+        <option value="">{placeholder}</option>
+        {options.map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+      </select>
+
+      <ChevronDown
+        size={16}
+        aria-hidden="true"
+        className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
+      />
+    </div>
+  </div>
+);
+
+// --------------------------------------------------
+// Page
+// --------------------------------------------------
+
+const StudentMarksheetPage = () => {
+  // Printed area (the marksheet only).
+  const printRef = useRef<HTMLDivElement>(null);
+  // Passed to StudentMarksheet, which uses it internally.
+  const componentRef = useRef<HTMLDivElement>(null);
+
+  const [selection, setSelection] = useState<Selection>(EMPTY_SELECTION);
+  const [results, setResults] = useState<Student[]>([]);
+  const [hasSearched, setHasSearched] = useState(false);
+
+  // --------------------------------------------------
+  // Data
+  // --------------------------------------------------
+
+  const { data, isLoading, isError } = useStudentsQuery(STUDENTS_QUERY);
+
+  const students: Student[] = useMemo(() => data?.students ?? [], [data]);
+
+  // --------------------------------------------------
+  // Dependent dropdown options
+  // --------------------------------------------------
+
+  const studentNames = useMemo(
+    () =>
+      uniqueSorted(
+        students
+          .map((s) => s.name?.trim() ?? "")
+          .filter((n) => n !== ""),
+      ),
+    [students],
+  );
+
+  const classOptions = useMemo(
+    () =>
+      selection.name
+        ? uniqueSorted(
+            students
+              .filter((s) => s.name?.trim() === selection.name)
+              .filter((s) => present(s.admission))
+              .map((s) => String(s.admission)),
+          )
+        : [],
+    [students, selection.name],
+  );
+
+  const rollOptions = useMemo(
+    () =>
+      selection.name && selection.admission
+        ? uniqueSorted(
+            students
+              .filter(
+                (s) =>
+                  s.name?.trim() === selection.name &&
+                  String(s.admission) === selection.admission,
+              )
+              .filter((s) => present(s.roll))
+              .map((s) => String(s.roll)),
+          )
+        : [],
+    [students, selection.name, selection.admission],
+  );
+
+  const canSearch = Boolean(selection.name && selection.admission && selection.roll);
+
+  // --------------------------------------------------
+  // Handlers
+  // --------------------------------------------------
+
+  // Changing a higher-level choice clears the lower ones and the result.
+  const handleChange = (e: ChangeEvent<HTMLSelectElement>) => {
+    const { name, value } = e.target;
+
+    setSelection((prev) => {
+      if (name === "name") return { name: value, admission: "", roll: "" };
+      if (name === "admission") return { ...prev, admission: value, roll: "" };
+      return { ...prev, roll: value };
+    });
+
+    setResults([]);
+    setHasSearched(false);
+  };
+
+  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+
+    if (!canSearch) return;
+
+    const matches = students.filter(
+      (s) =>
+        s.name?.trim() === selection.name &&
+        String(s.admission) === selection.admission &&
+        String(s.roll) === selection.roll,
+    );
+
+    setResults(matches);
+    setHasSearched(true);
+  };
+
+  const handleReset = () => {
+    setSelection(EMPTY_SELECTION);
+    setResults([]);
+    setHasSearched(false);
+  };
+
+  const handlePrint = useReactToPrint({
+    contentRef: printRef,
+    documentTitle: `Marksheet-${selection.roll || "Student"}`,
+    pageStyle: PRINT_PAGE_STYLE,
+    onPrintError: (location, error) => {
+      console.error(`Print error at ${location}:`, error);
+      toast.error("Could not print the marksheet.");
+    },
+  });
+
+  // --------------------------------------------------
+  // Page
+  // --------------------------------------------------
+
+  const emptyMessage = isLoading
+    ? "Loading students…"
+    : hasSearched
+      ? "No marksheet found for this selection."
+      : "Select a student, class and roll to view the marksheet.";
 
   return (
-    <div className="w-full min-w-0">
-      <label
-        htmlFor={id}
-        className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500"
-      >
-        <span className="text-indigo-500">{icon}</span>
-        {label}
-      </label>
+    <div className="min-h-screen w-full bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-6xl space-y-6">
+        <header>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">
+            Student marksheet
+          </h1>
+        </header>
 
-      <div className="relative">
-        <select
-          id={id}
-          name={name}
-          value={value}
-          onChange={onChange}
-          disabled={disabled}
-          className="h-10 w-full appearance-none  border border-slate-300 bg-white px-3 pr-9 text-sm font-semibold text-slate-700 outline-none transition hover:border-indigo-300 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400"
-        >
-          <option value="">{placeholder}</option>
+        {/* SEARCH */}
 
-          {options.map((option, index) => (
-            <option
-              key={`${name}-${String(option)}-${index}`}
-              value={String(option)}
-            >
-              {String(option)}
-            </option>
-          ))}
-        </select>
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+          <form
+            onSubmit={handleSubmit}
+            className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto] lg:items-end"
+          >
+            <SelectField
+              id="marksheet-name"
+              label="Student"
+              name="name"
+              value={selection.name}
+              onChange={handleChange}
+              placeholder={isLoading ? "Loading…" : "Select student"}
+              options={studentNames}
+              disabled={isLoading || isError}
+            />
 
-        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <SelectField
+              id="marksheet-class"
+              label="Class"
+              name="admission"
+              value={selection.admission}
+              onChange={handleChange}
+              placeholder={selection.name ? "Select class" : "Select student first"}
+              options={classOptions}
+              disabled={!selection.name || isLoading || isError}
+            />
+
+            <SelectField
+              id="marksheet-roll"
+              label="Roll number"
+              name="roll"
+              value={selection.roll}
+              onChange={handleChange}
+              placeholder={selection.admission ? "Select roll" : "Select class first"}
+              options={rollOptions}
+              disabled={!selection.admission || isLoading || isError}
+            />
+
+            <div className="flex items-center gap-2">
+              <button
+                type="submit"
+                disabled={!canSearch || isLoading || isError}
+                className={`inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS_RING}`}
+              >
+                <Search size={16} aria-hidden="true" />
+                Find marksheet
+              </button>
+
+              <button
+                type="button"
+                onClick={handleReset}
+                aria-label="Reset"
+                title="Reset"
+                className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700 ${FOCUS_RING}`}
+              >
+                <RotateCcw size={16} aria-hidden="true" />
+              </button>
+            </div>
+          </form>
+
+          {isError && (
+            <p role="alert" className="mt-4 text-sm text-rose-600">
+              Student records could not be loaded. Refresh the page and try again.
+            </p>
+          )}
+        </section>
+
+        {/* RESULT */}
+
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          {results.length > 0 ? (
+            <>
+              <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 sm:px-6 print:hidden">
+                <h2 className="text-sm font-semibold text-slate-900">Marksheet</h2>
+
+                <button
+                  type="button"
+                  onClick={() => handlePrint()}
+                  className={`inline-flex h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 ${FOCUS_RING}`}
+                >
+                  <Printer size={16} aria-hidden="true" />
+                  Print
+                </button>
+              </div>
+
+              <div ref={printRef} className="p-4 sm:p-6 print:p-0">
+                <StudentMarksheet studentInfo={results} componentRef={componentRef} />
+              </div>
+            </>
+          ) : (
+            <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 text-slate-500">
+                {isLoading ? (
+                  <Loader2 size={22} className="animate-spin" aria-hidden="true" />
+                ) : (
+                  <FileSearch size={22} aria-hidden="true" />
+                )}
+              </div>
+
+              <p className="mt-4 text-sm text-slate-500">{emptyMessage}</p>
+            </div>
+          )}
+        </section>
       </div>
     </div>
   );
 };
-
-/* ================================================================
-   SELECTED STUDENT INFO BADGE
-================================================================ */
-
-const InfoBadge = ({
-  label,
-  value,
-}: {
-  label: string;
-  value: string;
-}) => (
-  <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-100 bg-white px-3 py-1.5 text-xs shadow-sm">
-    <span className="font-semibold text-slate-400">
-      {label}:
-    </span>
-    <span className="font-bold text-emerald-700">
-      {value}
-    </span>
-  </span>
-);
-
-/* ================================================================
-   LOADING STATE
-================================================================ */
-
-const LoadingState = () => (
-  <div className="flex min-h-[400px] flex-col items-center justify-center p-8 text-center">
-    <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-indigo-50">
-      <Loader2 className="h-7 w-7 animate-spin text-indigo-600" />
-    </div>
-
-    <h3 className="mt-5 text-lg font-bold text-slate-700">
-      Loading Students
-    </h3>
-
-    <p className="mt-1 max-w-sm text-sm text-slate-400">
-      Please wait while student information is being loaded.
-    </p>
-  </div>
-);
-
-/* ================================================================
-   EMPTY MARKSHEET STATE
-================================================================ */
-
-const EmptyMarksheetState = () => (
-  <div className="flex flex-col items-center justify-center p-8 text-center">
-    <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-indigo-50 text-indigo-400">
-      <FileSearch className="h-9 w-9" />
-    </div>
-
-    <h3 className="mt-5 text-xl font-bold text-slate-700">
-      No Marksheet Selected
-    </h3>
-  </div>
-);
 
 export default StudentMarksheetPage;

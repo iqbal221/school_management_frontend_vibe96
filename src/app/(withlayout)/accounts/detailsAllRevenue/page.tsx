@@ -1,3 +1,5 @@
+
+
 "use client";
 
 import Loader from "@/components/Loader";
@@ -11,657 +13,484 @@ import {
 } from "@/redux/api/authorizationApi";
 import { useRevenuesQuery } from "@/redux/api/revenueApi";
 import { getUserInfo } from "@/service/auth.service";
-import {
-  CalendarDays,
-  CheckCircle2,
-  Clock3,
-  FileText,
-  Receipt,
-  Search,
-  ShieldCheck,
-  Trash2,
-  UserRound,
-  WalletCards,
-  XCircle,
-} from "lucide-react";
+import { CheckCircle2, Clock3, Search, Trash2, XCircle } from "lucide-react";
 import React, { useMemo, useRef, useState } from "react";
 import { useReactToPrint } from "react-to-print";
 import { toast } from "react-toastify";
 
+/* =========================================================
+   TYPES
+========================================================= */
+
+interface Revenue {
+  id: string;
+  serialNo?: string;
+  entryDate?: string;
+  revenue?: string;
+  amount?: number | string;
+}
+
+interface Authorization {
+  id: string;
+  studentId: string;
+  status: boolean;
+  approval?: boolean;
+}
+
+/* =========================================================
+   HELPERS
+========================================================= */
+
+const currencyFormatter = new Intl.NumberFormat("en-BD", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+const formatCurrency = (amount: number | string) =>
+  `$ ${currencyFormatter.format(Number(amount) || 0)}`;
+
+const formatDate = (dateValue?: string) => {
+  if (!dateValue) return "—";
+  const date = new Date(dateValue);
+  if (Number.isNaN(date.getTime())) return "—";
+
+  return date.toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
+
+const formatRole = (role: string) => {
+  if (role === "super_admin") return "Super Admin";
+  if (role === "admin") return "Admin";
+  return role.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+};
+
+const printStyle = `
+  @page {
+    size: A4 landscape;
+    margin: 12mm;
+  }
+
+  @media print {
+    html,
+    body {
+      margin: 0 !important;
+      padding: 0 !important;
+      background: #ffffff !important;
+    }
+
+    body {
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    }
+
+    .print-hide {
+      display: none !important;
+    }
+
+    .print-header {
+      display: flex !important;
+      align-items: flex-end !important;
+      justify-content: space-between !important;
+      padding-bottom: 10px !important;
+      margin-bottom: 16px !important;
+      border-bottom: 2px solid #0f172a !important;
+    }
+
+    .print-card {
+      border: 0 !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+      overflow: visible !important;
+      background: #ffffff !important;
+    }
+
+    .print-summary {
+      border: 1px solid #cbd5e1 !important;
+      border-radius: 4px !important;
+      box-shadow: none !important;
+      margin-bottom: 16px !important;
+    }
+
+    .print-table {
+      width: 100% !important;
+      min-width: 0 !important;
+      border-collapse: collapse !important;
+    }
+
+    .print-table thead {
+      display: table-header-group !important;
+    }
+
+    .print-table th {
+      background: #f1f5f9 !important;
+      color: #334155 !important;
+      font-size: 10px !important;
+      padding: 8px 10px !important;
+      border-bottom: 1px solid #94a3b8 !important;
+    }
+
+    .print-table td {
+      font-size: 12px !important;
+      color: #0f172a !important;
+      padding: 8px 10px !important;
+      border-bottom: 1px solid #e2e8f0 !important;
+      white-space: normal !important;
+    }
+
+    .print-table tr {
+      break-inside: avoid !important;
+      page-break-inside: avoid !important;
+    }
+  }
+`;
+
+const actionBase =
+  "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1";
+
+const actionStyles = {
+  approve: "border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100",
+  delete: "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100",
+  request: "border-rose-200 bg-white text-rose-600 hover:bg-rose-50",
+};
+
+/* =========================================================
+   COMPONENT
+========================================================= */
+
 const DetailsAllRevenue = () => {
   const printRef = useRef<HTMLDivElement | null>(null);
 
-  /* =========================================================
-     STATE
-  ========================================================= */
-
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteRevenue, setDeleteRevenue] = useState("");
-  const [Query, setQuery] = useState("");
+  const [query, setQuery] = useState("");
 
   const [page] = useState<number>(1);
   const [size] = useState<number>(10);
   const [sortBy] = useState<string>("");
   const [sortOrder] = useState<string>("");
 
-  /* =========================================================
-     QUERY
-  ========================================================= */
-
-  const query: Record<string, any> = {
+  const queryParams: Record<string, any> = {
     limit: size,
     page,
     sortBy,
     sortOrder,
-    searchTerm: Query,
+    searchTerm: query,
   };
 
-  /* =========================================================
-     USER INFO
-  ========================================================= */
+  const userInfo: any = getUserInfo();
+  const userRole: string = userInfo?.userRole || "user";
 
-  const UserInfo: any = getUserInfo();
+  const { data, isLoading } = useRevenuesQuery(queryParams);
+  const allRevenue: Revenue[] = data?.revenues || [];
 
-  const userRole = UserInfo?.userRole || "user";
-
-  const formattedRole =
-    userRole === "super_admin"
-      ? "Super Admin"
-      : userRole === "admin"
-        ? "Admin"
-        : userRole
-          .replace(/_/g, " ")
-          .replace(/\b\w/g, (char: string) => char.toUpperCase());
-
-  /* =========================================================
-     REVENUE QUERY
-  ========================================================= */
-
-  const { data, isLoading } = useRevenuesQuery(query);
-
-  const AllRevenue: any[] = data?.revenues || [];
-
-  /* =========================================================
-     AUTHORIZATION QUERY
-  ========================================================= */
-
-  const { data: authData } = useAuthorizationsQuery(query);
-
-  const authorizationData: any[] = authData?.Authorizations || [];
+  // Authorizations are matched by revenue id, so they must not be limited
+  // by the revenue search term or the 10-row page size.
+  const { data: authData } = useAuthorizationsQuery({ limit: 1000, page: 1 });
+  const authorizationData: Authorization[] = authData?.Authorizations || [];
 
   const [addAuthorizationData] = useAddAuthorizationDataMutation();
-
   const [updateAuthorization] = useUpdateAuthorizationMutation();
 
-  /* =========================================================
-     TOTAL REVENUE
-  ========================================================= */
+  const totalRevenue = useMemo(
+    () =>
+      allRevenue.reduce((total, item) => total + Number(item?.amount || 0), 0),
+    [allRevenue],
+  );
 
-  const totalRevenue = useMemo(() => {
-    return AllRevenue.reduce(
-      (total, item) => total + Number(item?.amount || 0),
-      0,
-    );
-  }, [AllRevenue]);
+  /* ---------- Handlers ---------- */
 
-  /* =========================================================
-     FORMAT DATE
-  ========================================================= */
-
-  const formatDate = (dateValue?: string) => {
-    if (!dateValue) return "-";
-
-    const date = new Date(dateValue);
-
-    if (Number.isNaN(date.getTime())) {
-      return "-";
-    }
-
-    return date.toLocaleDateString("en-GB", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
-  };
-
-  /* =========================================================
-     FORMAT CURRENCY
-  ========================================================= */
-
-  const formatCurrency = (amount: number | string) => {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(Number(amount) || 0);
-  };
-
-  /* =========================================================
-     DELETE REQUEST
-  ========================================================= */
-
-  const handleDeleteFunctionality = async (revenueInfo: any) => {
-    const { id } = revenueInfo;
-
-    const payload = {
-      studentId: id,
-      status: true,
-    };
-
+  const handleRequestDelete = async (revenueInfo: Revenue) => {
     try {
-      const res = await addAuthorizationData(payload).unwrap();
+      const res = await addAuthorizationData({
+        studentId: revenueInfo.id,
+        status: true,
+      }).unwrap();
 
-      if (res?.id) {
-        toast.success("Delete request sent for approval");
-      }
+      if (res?.id) toast.success("Delete request sent for approval");
     } catch (error) {
       console.error("Delete request error:", error);
       toast.error("Failed to send delete request");
     }
   };
 
-  /* =========================================================
-     APPROVAL
-  ========================================================= */
-
-  const handleApproval = async (approvalData: any) => {
-    const { id } = approvalData;
-
-    const payload = {
-      approval: true,
-      status: false,
-    };
-
+  const handleApproval = async (authorization: Authorization) => {
     try {
       const res = await updateAuthorization({
-        id,
-        data: payload,
+        id: authorization.id,
+        data: { approval: true, status: false },
       }).unwrap();
 
-      if (res?.id) {
-        toast.success("Delete request approved");
-      }
+      if (res?.id) toast.success("Delete request approved");
     } catch (error) {
       console.error("Approval error:", error);
       toast.error("Failed to approve request");
     }
   };
 
-  /* =========================================================
-     DELETE MODAL
-  ========================================================= */
-
   const handleDelete = (id: string) => {
     setDeleteRevenue(id);
     setShowDeleteModal(true);
   };
 
-  /* =========================================================
-     PRINT
-  ========================================================= */
-
   const handlePrint = useReactToPrint({
     contentRef: printRef,
-    documentTitle: "School-Expense-Report",
+    documentTitle: "School-Revenue-Report",
+    pageStyle: printStyle,
     onPrintError: (location, error) => {
       console.error(`Print error at ${location}:`, error);
-      toast.error("Unable to print the expense report.");
+      toast.error("Unable to print the revenue report.");
     },
   });
+
+  /* ---------- Row actions by role ---------- */
+
+  const renderActions = (revenueInfo: Revenue) => {
+    const pending = authorizationData.find(
+      (item) => item.studentId === revenueInfo.id && item.status === true,
+    );
+
+    const approved = authorizationData.find(
+      (item) =>
+        item.studentId === revenueInfo.id &&
+        item.status === false &&
+        item.approval === true,
+    );
+
+    const approveButton = pending && (
+      <button
+        type="button"
+        onClick={() => handleApproval(pending)}
+        className={`${actionBase} ${actionStyles.approve}`}
+      >
+        <Clock3 className="h-3.5 w-3.5" />
+        Approve delete
+      </button>
+    );
+
+    if (userRole === "admin") {
+      return (
+        <>
+          {approveButton}
+          {approved && (
+            <button
+              type="button"
+              onClick={() => handleDelete(revenueInfo.id)}
+              className={`${actionBase} ${actionStyles.delete}`}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Delete
+            </button>
+          )}
+          {!pending && !approved && (
+            <button
+              type="button"
+              onClick={() => handleRequestDelete(revenueInfo)}
+              className={`${actionBase} ${actionStyles.request}`}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Request delete
+            </button>
+          )}
+        </>
+      );
+    }
+
+    if (userRole === "super_admin") {
+      return (
+        <>
+          {approveButton}
+          {approved && (
+            <span
+              className={`${actionBase} border-transparent bg-emerald-50 text-emerald-700`}
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              Approved
+            </span>
+          )}
+          {!pending && !approved && (
+            <button
+              type="button"
+              onClick={() => handleDelete(revenueInfo.id)}
+              className={`${actionBase} ${actionStyles.request}`}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Delete
+            </button>
+          )}
+        </>
+      );
+    }
+
+    return null;
+  };
+
+  const generatedOn = formatDate(new Date().toISOString());
 
   /* =========================================================
      UI
   ========================================================= */
 
   return (
-    <div className="min-h-screen bg-slate-50 px-3 py-5 sm:px-5 lg:px-6 print:bg-white print:p-0">
-      <div className="mx-auto max-w-7xl">
-        {/* =====================================================
-            HEADER CARD
-        ===================================================== */}
-
-        <div className="mb-5 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm print:mb-4 print:rounded-none print:border-0 print:shadow-none">
-          {/* HEADER */}
-
-          <div className="flex flex-col gap-5 p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between">
-            {/* TITLE */}
-
-            <div className="flex items-center gap-4">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-500 text-white shadow-lg shadow-emerald-100">
-                <Receipt className="h-6 w-6" />
-              </div>
-
-              <div>
-                <h1 className="lg:text-2xl font-bold tracking-tight text-slate-800 sm:text-xl">
-                  All Revenue
-                </h1>
-
-                <p className="mt-1 text-sm text-slate-500">
-                  View and manage all school revenue records
-                </p>
-              </div>
+    <main className="min-h-screen bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl space-y-6">
+        {/* HEADER (screen only) */}
+        <header className="print-hide flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+                All Revenue
+              </h1>
+              <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-inset ring-slate-200">
+                {formatRole(userRole)}
+              </span>
             </div>
-
-            {/* ACTIONS */}
-
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center print:hidden">
-              <div className="min-w-[220px]">
-                <SearchBox setQuery={setQuery} />
-              </div>
-
-              <PrintButton handlePrint={handlePrint} />
-            </div>
+            <p className="mt-0.5 text-sm text-slate-500">
+              View and manage school revenue records.
+            </p>
           </div>
 
-          {/* =================================================
-              SUMMARY
-          ================================================= */}
-
-          <div className="grid grid-cols-1 border-t border-slate-100 sm:grid-cols-3">
-            {/* TOTAL RECORDS */}
-
-            <div className="flex items-center gap-3 px-5 py-4 sm:px-6">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-500">
-                <FileText className="h-5 w-5" />
-              </div>
-
-              <div>
-                <p className="text-xs font-medium text-slate-400">
-                  Total Records
-                </p>
-
-                <p className="text-lg font-bold text-slate-800">
-                  {AllRevenue.length}
-                </p>
-              </div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="w-full sm:w-72">
+              <SearchBox setQuery={setQuery} />
             </div>
-
-            {/* TOTAL REVENUE */}
-
-            <div className="flex items-center gap-3 border-t border-slate-100 px-5 py-4 sm:border-l sm:border-t-0 sm:px-6">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-500">
-                <WalletCards className="h-5 w-5" />
-              </div>
-
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-slate-400">
-                  Total Revenue
-                </p>
-
-                <p className="truncate text-xl font-bold text-slate-800">
-                  {new Intl.NumberFormat("en-US", {
-                    style: "currency",
-                    currency: "USD",
-                  }).format(totalRevenue)}
-                </p>
-              </div>
-            </div>
-
-            {/* USER ROLE */}
-
-            <div className="flex items-center gap-3 border-t border-slate-100 px-5 py-4 sm:border-l sm:border-t-0 sm:px-6">
-              <div
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${userRole === "super_admin"
-                  ? "bg-violet-50 text-violet-500"
-                  : "bg-sky-50 text-sky-500"
-                  }`}>
-                {userRole === "super_admin" ? (
-                  <ShieldCheck className="h-5 w-5" />
-                ) : (
-                  <UserRound className="h-5 w-5" />
-                )}
-              </div>
-
-              <div>
-                <p className="text-xs font-medium text-slate-400">User Role</p>
-
-                <span
-                  className={`mt-1 inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold ${userRole === "super_admin"
-                    ? "bg-violet-50 text-violet-600"
-                    : userRole === "admin"
-                      ? "bg-sky-50 text-sky-600"
-                      : "bg-slate-100 text-slate-600"
-                    }`}>
-                  {formattedRole}
-                </span>
-              </div>
-            </div>
+            <PrintButton handlePrint={handlePrint} />
           </div>
-        </div>
+        </header>
 
-        {/* =====================================================
-            PRINT REPORT
-        ===================================================== */}
-
-        <div ref={printRef}>
-          {/* PRINT TITLE */}
-
-          <div className="mb-5 hidden text-center print:block">
-            <h2 className="text-2xl font-bold text-slate-800">
+        {/* PRINTABLE REPORT */}
+        <div ref={printRef} className="space-y-6">
+          {/* Print-only header */}
+          <div className="print-header hidden">
+            <h1 style={{ fontSize: 18, fontWeight: 700, color: "#0f172a" }}>
               School Revenue Report
-            </h2>
-
-            <p className="mt-1 text-sm text-slate-500">
-              Total Records: {AllRevenue.length}
-            </p>
-
-            <p className="text-sm font-semibold text-emerald-600">
-              Total Revenue: {formatCurrency(totalRevenue)}
-            </p>
-
-            <p className="mt-1 text-xs text-slate-400">
-              User Role: {formattedRole}
-            </p>
-
-            <p className="mt-1 text-xs text-slate-400">
-              Printed on {formatDate(new Date().toISOString())}
+            </h1>
+            <p style={{ fontSize: 11, color: "#475569" }}>
+              Generated {generatedOn}
             </p>
           </div>
 
-          {/* =====================================================
-              TABLE CARD
-          ===================================================== */}
+          {/* Summary */}
+          <section className="print-summary grid grid-cols-1 divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white shadow-sm sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+            <div className="px-6 py-5">
+              <p className="text-sm font-medium text-slate-500">Records</p>
+              <p className="mt-1 text-2xl font-semibold tabular-nums text-slate-900">
+                {allRevenue.length}
+              </p>
+            </div>
+            <div className="px-6 py-5">
+              <p className="text-sm font-medium text-slate-500">
+                Total revenue
+              </p>
+              <p className="mt-1 text-2xl font-semibold tabular-nums text-emerald-700">
+                {formatCurrency(totalRevenue)}
+              </p>
+            </div>
+          </section>
 
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm print:rounded-none print:border print:border-slate-300 print:shadow-none">
+          {/* Table */}
+          <section className="print-card overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             {isLoading ? (
-              /* =================================================
-                 LOADING
-              ================================================= */
-
-              <div className="flex min-h-[450px] items-center justify-center">
+              <div className="flex min-h-[400px] items-center justify-center">
                 <Loader />
               </div>
-            ) : AllRevenue.length > 0 ? (
-              <>
-                {/* Revenue RECORDS HEADER — ONLY WHEN RECORDS EXIST */}
+            ) : allRevenue.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="print-table w-full min-w-[800px] border-collapse text-left">
+                  <thead className="border-b border-slate-200 bg-slate-50">
+                    <tr>
+                      <th className="w-14 px-6 py-3 text-xs font-medium uppercase tracking-wider text-slate-500">
+                        No.
+                      </th>
+                      <th className="px-6 py-3 text-xs font-medium uppercase tracking-wider text-slate-500">
+                        Voucher No
+                      </th>
+                      <th className="px-6 py-3 text-xs font-medium uppercase tracking-wider text-slate-500">
+                        Receive Date
+                      </th>
+                      <th className="px-6 py-3 text-xs font-medium uppercase tracking-wider text-slate-500">
+                        Revenue
+                      </th>
+                      <th className="px-6 py-3 text-right text-xs font-medium uppercase tracking-wider text-slate-500">
+                        Amount
+                      </th>
+                      <th className="print-hide px-6 py-3 text-right text-xs font-medium uppercase tracking-wider text-slate-500">
+                        Actions
+                      </th>
+                    </tr>
+                  </thead>
 
-                <div className="flex flex-col gap-2 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 print:hidden">
-                  <div>
-                    <h2 className="text-lg font-bold text-slate-800">
-                      Revenue Records
-                    </h2>
-                  </div>
-                </div>
-                {/* =================================================
-                    TABLE
-                ================================================= */}
-
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[850px] border-collapse">
-                    <thead>
-                      <tr className="border-b border-slate-200 bg-slate-50 print:bg-slate-100">
-                        <th className="whitespace-nowrap px-5 py-4 text-left text-xs font-bold uppercase tracking-wide text-slate-500">
-                          SL
-                        </th>
-
-                        <th className="whitespace-nowrap px-5 py-4 text-left text-xs font-bold uppercase tracking-wide text-slate-500">
-                          Voucher No
-                        </th>
-
-                        <th className="whitespace-nowrap px-5 py-4 text-left text-xs font-bold uppercase tracking-wide text-slate-500">
-                          Receive Date
-                        </th>
-
-                        <th className="whitespace-nowrap px-5 py-4 text-left text-xs font-bold uppercase tracking-wide text-slate-500">
-                          Revenue
-                        </th>
-
-                        <th className="whitespace-nowrap px-5 py-4 text-left text-xs font-bold uppercase tracking-wide text-slate-500">
-                          Amount
-                        </th>
-
-                        <th className="whitespace-nowrap px-5 py-4 text-right text-xs font-bold uppercase tracking-wide text-slate-500 print:hidden">
-                          Action
-                        </th>
+                  <tbody className="divide-y divide-slate-100">
+                    {allRevenue.map((revenueInfo, index) => (
+                      <tr
+                        key={revenueInfo.id || index}
+                        className="transition-colors hover:bg-slate-50/70"
+                      >
+                        <td className="whitespace-nowrap px-6 py-4 text-sm tabular-nums text-slate-400">
+                          {String(index + 1).padStart(2, "0")}
+                        </td>
+                        <td className="whitespace-nowrap px-6 py-4 font-mono text-sm font-medium text-slate-800">
+                          {revenueInfo.serialNo || "—"}
+                        </td>
+                        <td className="whitespace-nowrap px-6 py-4 text-sm text-slate-600">
+                          {formatDate(revenueInfo.entryDate)}
+                        </td>
+                        <td className="px-6 py-4 text-sm text-slate-700">
+                          <p className="max-w-[320px] break-words">
+                            {revenueInfo.revenue || "—"}
+                          </p>
+                        </td>
+                        <td className="whitespace-nowrap px-6 py-4 text-right text-sm font-semibold tabular-nums text-slate-900">
+                          {formatCurrency(revenueInfo.amount ?? 0)}
+                        </td>
+                        <td className="print-hide whitespace-nowrap px-6 py-4">
+                          <div className="flex justify-end gap-2">
+                            {renderActions(revenueInfo)}
+                          </div>
+                        </td>
                       </tr>
-                    </thead>
-
-                    <tbody className="divide-y divide-slate-100">
-                      {AllRevenue.map((revenueInfo: any, index: number) => {
-                        const authorization = authorizationData.find(
-                          (item: any) =>
-                            item.studentId === revenueInfo.id &&
-                            item.status === true,
-                        );
-
-                        const authorizationApproved = authorizationData.find(
-                          (item: any) =>
-                            item.studentId === revenueInfo.id &&
-                            item.status === false &&
-                            item.approval === true,
-                        );
-
-                        return (
-                          <tr
-                            key={revenueInfo.id || index}
-                            className="group transition-colors hover:bg-slate-50 print:hover:bg-transparent">
-                            {/* SL */}
-
-                            <td className="whitespace-nowrap px-5 py-4 text-sm font-semibold text-slate-400">
-                              {index + 1}
-                            </td>
-
-                            {/* VOUCHER */}
-
-                            <td className="whitespace-nowrap px-5 py-4">
-                              <div className="flex items-center gap-2.5">
-                                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-500">
-                                  #
-                                </div>
-
-                                <span className="text-sm font-semibold text-slate-700">
-                                  {revenueInfo.serialNo || "-"}
-                                </span>
-                              </div>
-                            </td>
-
-                            {/* DATE */}
-
-                            <td className="whitespace-nowrap px-5 py-4">
-                              <div className="flex items-center gap-2 text-sm text-slate-600">
-                                <CalendarDays className="h-4 w-4 text-slate-400" />
-
-                                {formatDate(revenueInfo.entryDate)}
-                              </div>
-                            </td>
-
-                            {/* REVENUE */}
-
-                            <td className="px-5 py-4">
-                              <div className="max-w-[280px]">
-                                <p className="truncate text-sm font-semibold text-slate-700">
-                                  {revenueInfo.revenue || "-"}
-                                </p>
-                              </div>
-                            </td>
-
-                            {/* AMOUNT */}
-
-                            <td className="whitespace-nowrap px-5 py-4">
-                              <span className="inline-flex items-center rounded-lg bg-emerald-50 px-3 py-1.5 text-sm font-bold text-emerald-600">
-                                {formatCurrency(revenueInfo.amount)}
-                              </span>
-                            </td>
-
-                            {/* ACTION */}
-
-                            <td className="whitespace-nowrap px-5 py-4 text-right print:hidden">
-                              {/* ADMIN */}
-
-                              {userRole === "admin" && (
-                                <div className="flex justify-end">
-                                  {authorization && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        handleApproval(authorization)
-                                      }
-                                      className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-600 transition hover:bg-amber-100">
-                                      <Clock3 className="h-3.5 w-3.5" />
-                                      Approve Delete
-                                    </button>
-                                  )}
-
-                                  {authorizationApproved && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        handleDelete(revenueInfo.id)
-                                      }
-                                      className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-600 transition hover:bg-red-100">
-                                      <Trash2 className="h-3.5 w-3.5" />
-                                      Delete
-                                    </button>
-                                  )}
-
-                                  {!authorization && !authorizationApproved && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        handleDeleteFunctionality(revenueInfo)
-                                      }
-                                      className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-500 transition hover:bg-red-50">
-                                      <Trash2 className="h-3.5 w-3.5" />
-                                      Request Delete
-                                    </button>
-                                  )}
-                                </div>
-                              )}
-
-                              {/* SUPER ADMIN */}
-
-                              {userRole === "super_admin" && (
-                                <div className="flex justify-end">
-                                  {authorization && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        handleApproval(authorization)
-                                      }
-                                      className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-600 transition hover:bg-amber-100">
-                                      <Clock3 className="h-3.5 w-3.5" />
-                                      Approve Delete
-                                    </button>
-                                  )}
-
-                                  {authorizationApproved && (
-                                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-600">
-                                      <CheckCircle2 className="h-3.5 w-3.5" />
-                                      Approved
-                                    </span>
-                                  )}
-
-                                  {!authorization && !authorizationApproved && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        handleDelete(revenueInfo.id)
-                                      }
-                                      className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-500 transition hover:bg-red-50">
-                                      <Trash2 className="h-3.5 w-3.5" />
-                                      Delete
-                                    </button>
-                                  )}
-                                </div>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             ) : (
-              /* =================================================
-                 EMPTY STATE
-              ================================================= */
-
-              <div className="flex min-h-[450px] flex-col items-center justify-center px-5 text-center">
-                <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
-                  <Search className="h-7 w-7" />
+              <div className="flex min-h-[320px] flex-col items-center justify-center px-6 py-12 text-center">
+                <div className="flex h-14 w-14 items-center justify-center rounded-full bg-slate-100 text-slate-400">
+                  <Search className="h-6 w-6" />
                 </div>
-
-                <h3 className="mt-5 text-base font-bold text-slate-700">
+                <h2 className="mt-4 text-base font-semibold text-slate-900">
                   No revenue found
-                </h3>
-
-                <p className="mt-1 max-w-sm text-sm text-slate-400">
-                  {Query
-                    ? "No revenue records match your search. Try another keyword."
-                    : "There are no revenue records available yet."}
+                </h2>
+                <p className="mt-1 max-w-sm text-sm text-slate-500">
+                  {query
+                    ? "No records match your search."
+                    : "There are no revenue records yet."}
                 </p>
-
-                {Query && (
+                {query && (
                   <button
                     type="button"
                     onClick={() => setQuery("")}
-                    className="mt-4 inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-600">
+                    className="print-hide mt-4 inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50"
+                  >
                     <XCircle className="h-4 w-4" />
-                    Clear Search
+                    Clear search
                   </button>
                 )}
               </div>
             )}
-          </div>
+          </section>
         </div>
       </div>
-
-      {/* =========================================================
-          DELETE MODAL
-      ========================================================= */}
 
       <DeleteRevenueConfirmationModal
         deleteRevenueId={deleteRevenue}
         showDeleteModal={showDeleteModal}
         setShowDeleteModal={setShowDeleteModal}
       />
-
-      {/* =========================================================
-          PRINT CSS
-      ========================================================= */}
-
-      <style jsx global>{`
-        @media print {
-          @page {
-            size: A4 landscape;
-            margin: 10mm;
-          }
-
-          html,
-          body {
-            background: white !important;
-          }
-
-          body {
-            -webkit-print-color-adjust: exact;
-            print-color-adjust: exact;
-          }
-
-          .print\\:hidden {
-            display: none !important;
-          }
-
-          table {
-            width: 100% !important;
-          }
-
-          th,
-          td {
-            border-color: #d1d5db !important;
-          }
-
-          tr {
-            page-break-inside: avoid;
-          }
-
-          .print\\:block {
-            display: block !important;
-          }
-        }
-      `}</style>
-    </div>
+    </main>
   );
 };
 

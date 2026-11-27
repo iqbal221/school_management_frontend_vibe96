@@ -1,63 +1,245 @@
+// 
+
 "use client";
 
+import {
+  useEffect,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { useRouter } from "next/navigation";
-import { ChangeEvent, FormEvent, useEffect, useState } from "react";
 import { toast } from "react-toastify";
+import { ChevronDown, ImageUp, Loader2, Plus, UserRound } from "lucide-react";
 import { useAddStudentWithFormDataMutation } from "@/redux/api/studentApi";
 
-const AddNewStudentPage = () => {
+// --------------------------------------------------
+// Constants
+// --------------------------------------------------
+
+const CLASSES = [
+  { value: "One", label: "One" },
+  { value: "Two", label: "Two" },
+  { value: "Three", label: "Three" },
+  { value: "Four", label: "Four" },
+  { value: "Five", label: "Five" },
+  { value: "Six", label: "Six" },
+  { value: "Seven", label: "Seven" },
+  { value: "Eight", label: "Eight" },
+  { value: "Nine", label: "Nine" },
+  { value: "Ten", label: "Ten" },
+];
+
+const GENDERS = [
+  { value: "male", label: "Male" },
+  { value: "female", label: "Female" },
+];
+
+const RELIGIONS = [
+  { value: "islam", label: "Islam" },
+  { value: "hindu", label: "Hindu" },
+  { value: "buddist", label: "Buddhist" },
+];
+
+const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
+
+const ACCEPTED_IMAGE_TYPES = ["image/png", "image/jpeg"];
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const STUDENTS_HREF = "/student/studentInformation";
+
+const FOCUS_RING =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2";
+
+const INPUT_CLASS =
+  "h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 transition-colors hover:border-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100";
+
+// Fields chosen from lists or pickers. Kept in state; text fields are read from the form.
+type ControlledDetails = {
+  admission: string;
+  gender: string;
+  religious: string;
+  dateOfBirth: string;
+  bloodGroup: string;
+};
+
+const EMPTY_DETAILS: ControlledDetails = {
+  admission: "",
+  gender: "",
+  religious: "",
+  dateOfBirth: "",
+  bloodGroup: "",
+};
+
+// --------------------------------------------------
+// Field components
+// --------------------------------------------------
+
+type FieldProps = {
+  label: string;
+  name: string;
+  type?: string;
+  placeholder?: string;
+  required?: boolean;
+  value?: string;
+  onChange?: (e: ChangeEvent<HTMLInputElement>) => void;
+};
+
+const Field = ({
+  label,
+  name,
+  type = "text",
+  placeholder,
+  required = false,
+  value,
+  onChange,
+}: FieldProps) => (
+  <div className="min-w-0">
+    <label
+      htmlFor={name}
+      className="mb-1.5 block text-sm font-medium text-slate-700"
+    >
+      {label}
+      {required && (
+        <span className="ml-0.5 text-rose-500" aria-hidden="true">
+          *
+        </span>
+      )}
+    </label>
+
+    <input
+      id={name}
+      name={name}
+      type={type}
+      placeholder={placeholder}
+      required={required}
+      {...(value !== undefined ? { value, onChange } : {})}
+      className={INPUT_CLASS}
+    />
+  </div>
+);
+
+type SelectOption = { value: string; label: string };
+
+type SelectFieldProps = {
+  label: string;
+  name: string;
+  value: string;
+  onChange: (e: ChangeEvent<HTMLSelectElement>) => void;
+  options: SelectOption[] | string[];
+  placeholder: string;
+  required?: boolean;
+};
+
+const SelectField = ({
+  label,
+  name,
+  value,
+  onChange,
+  options,
+  placeholder,
+  required = false,
+}: SelectFieldProps) => {
+  const normalised: SelectOption[] = options.map((option) =>
+    typeof option === "string" ? { value: option, label: option } : option,
+  );
+
+  return (
+    <div className="min-w-0">
+      <label
+        htmlFor={name}
+        className="mb-1.5 block text-sm font-medium text-slate-700"
+      >
+        {label}
+        {required && (
+          <span className="ml-0.5 text-rose-500" aria-hidden="true">
+            *
+          </span>
+        )}
+      </label>
+
+      <div className="relative">
+        <select
+          id={name}
+          name={name}
+          value={value}
+          onChange={onChange}
+          required={required}
+          className={`${INPUT_CLASS} appearance-none pr-9`}
+        >
+          <option value="">{placeholder}</option>
+          {normalised.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+
+        <ChevronDown
+          size={16}
+          aria-hidden="true"
+          className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
+        />
+      </div>
+    </div>
+  );
+};
+
+const FormSection = ({
+  title,
+  children,
+  className = "",
+}: {
+  title: string;
+  children: ReactNode;
+  className?: string;
+}) => (
+  <section className={className}>
+    <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
+    <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2">{children}</div>
+  </section>
+);
+
+// --------------------------------------------------
+// Page
+// --------------------------------------------------
+
+const AddStudentPage = () => {
   const router = useRouter();
-
-  const [formSelectData, setFormSelectData] = useState({
-    admission: "",
-    gender: "",
-    religious: "",
-    dateOfBirth: "",
-    bloodGroup: "",
-  });
-
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
   const [addStudentWithFormData, { isLoading }] =
     useAddStudentWithFormDataMutation();
 
+  const [details, setDetails] = useState<ControlledDetails>(EMPTY_DETAILS);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+
+  // Release the object URL when it changes or the page unmounts.
   useEffect(() => {
     return () => {
-      if (previewUrl) {
-        URL.revokeObjectURL(previewUrl);
-      }
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
     };
   }, [previewUrl]);
 
-  const handleChange = (
+  const handleDetailChange = (
     e: ChangeEvent<HTMLInputElement | HTMLSelectElement>,
   ) => {
     const { name, value } = e.target;
-
-    setFormSelectData((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
+    setDetails((prev) => ({ ...prev, [name]: value }));
   };
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-
     if (!file) return;
 
-    if (!file.type.startsWith("image/")) {
-      toast.error("Please select a valid image file");
+    if (!ACCEPTED_IMAGE_TYPES.includes(file.type)) {
+      toast.error("Please choose a JPG or PNG image.");
       return;
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error("Image size must be less than 5MB");
+    if (file.size > MAX_IMAGE_BYTES) {
+      toast.error("The image must be 5 MB or smaller.");
       return;
-    }
-
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
     }
 
     setSelectedFile(file);
@@ -68,433 +250,246 @@ const AddNewStudentPage = () => {
     e.preventDefault();
 
     const form = e.currentTarget;
+    const readField = (name: string) =>
+      (form.elements.namedItem(name) as HTMLInputElement | null)?.value.trim() ??
+      "";
 
-    const getValue = (name: string) =>
-      (form.elements.namedItem(name) as HTMLInputElement)?.value.trim();
-
-    const name = getValue("name");
-    const studentIdNumber = getValue("studentIdNumber");
-    const roll = getValue("roll");
-    const fatherName = getValue("fatherName");
-    const motherName = getValue("motherName");
-    const email = getValue("email");
-    const contact = getValue("contact");
-    const emergencyContactNo = getValue("emergencyContactNo");
-    const address = getValue("address");
-
-    if (!name) return toast.error("Please enter student&rsquo;s name");
-    if (!studentIdNumber) return toast.error("Please enter student ID");
-    if (!formSelectData.admission) return toast.error("Please select class");
-    if (!roll) return toast.error("Please enter roll number");
-    if (!fatherName) return toast.error("Please enter father&rsquo;s name");
-    if (!motherName) return toast.error("Please enter mother&rsquo;s name");
-    if (!formSelectData.gender) return toast.error("Please select gender");
-    if (!email) return toast.error("Please enter email");
-    if (!contact) return toast.error("Please enter contact number");
-    if (!emergencyContactNo)
-      return toast.error("Please enter emergency contact number");
-    if (!formSelectData.bloodGroup)
-      return toast.error("Please select blood group");
-    if (!formSelectData.religious) return toast.error("Please select religion");
-    if (!formSelectData.dateOfBirth)
-      return toast.error("Please select date of birth");
-    if (!address) return toast.error("Please enter address");
-    if (!selectedFile) return toast.error("Please select student image");
-
-    const studentData = {
-      name,
-      studentIdNumber,
-      roll,
-      fatherName,
-      motherName,
-      email,
-      contact,
-      emergencyContactNo,
-      address,
-      admission: formSelectData.admission,
-      gender: formSelectData.gender,
-      religious: formSelectData.religious,
-      bloodGroup: formSelectData.bloodGroup,
-      dateOfBirth: formSelectData.dateOfBirth,
+    const student = {
+      name: readField("name"),
+      studentIdNumber: readField("studentIdNumber"),
+      roll: readField("roll"),
+      fatherName: readField("fatherName"),
+      motherName: readField("motherName"),
+      email: readField("email"),
+      contact: readField("contact"),
+      emergencyContactNo: readField("emergencyContactNo"),
+      address: readField("address"),
+      ...details,
     };
 
-    console.log("Student Data:", studentData);
+    // Native `required` handles empty fields; this catches whitespace-only input.
+    if (Object.values(student).some((value) => !value)) {
+      toast.error("Please fill in all required fields.");
+      return;
+    }
+
+    if (!selectedFile) {
+      toast.error("Please add a student photo.");
+      return;
+    }
 
     const formData = new FormData();
-
-    console.log(selectedFile)
-
     formData.append("file", selectedFile);
-    formData.append("data", JSON.stringify(studentData));
+    formData.append("data", JSON.stringify(student));
 
     try {
       const res = await addStudentWithFormData(formData).unwrap();
 
       if (res?.id) {
-        toast.success("Student added successfully");
-        router.push("/student/studentInformation");
+        toast.success("Student added.");
+        router.push(STUDENTS_HREF);
       }
     } catch (error) {
       console.error(error);
-      toast.error("Failed to add student");
+      toast.error("Could not add the student. Please try again.");
     }
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 px-2 py-5 sm:px-3 lg:px-4">
-      <div className="mx-auto max-w-6xl">
+    <div className="min-h-screen w-full bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-3xl">
+        <header className="mb-6">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">
+            Add student
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Create a new student record.
+          </p>
+        </header>
+
         <form
           onSubmit={handleSubmit}
-          className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          {/* ================= HEADER ================= */}
-          <div className="border-b border-slate-200 bg-gradient-to-r from-sky-50 via-white to-cyan-50 px-5 py-5 sm:px-7">
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex items-center gap-4">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-sky-500 text-white shadow-sm">
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    strokeWidth={1.8}
-                    stroke="currentColor"
-                    className="h-6 w-6">
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.38 9.38 0 0 0 2.625-.372M15 19.128v-.003c0-1.123.893-2.035 2.006-2.035h.238c1.113 0 2.006.912 2.006 2.035v.003m-4.25 0a9.38 9.38 0 0 1-3.75 0m3.75 0v-.003c0-1.123-.893-2.035-2.006-2.035h-.238c-1.113 0-2.006.912-2.006 2.035v.003m-3.75 0a9.38 9.38 0 0 1-2.625-.372m2.625.372v-.003c0-1.123-.893-2.035-2.006-2.035H6.51c-1.113 0-2.006.912-2.006 2.035v.003m3.75 0a9.38 9.38 0 0 0 3.75 0m0 0a9.38 9.38 0 0 0 3.75 0M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z"
-                    />
-                  </svg>
-                </div>
+          className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+        >
+          <div className="space-y-8 p-6 sm:p-8">
+            <FormSection title="Personal">
+              <Field placeholder="e.g. Nusaiba Tasnim" label="Full name" name="name" required />
 
-                <div>
-                  <h1 className="text-xl font-bold text-slate-800 sm:text-2xl">
-                    Add New Student
-                  </h1>
-
-                  <p className="mt-1 text-sm text-slate-500">
-                    Enter complete student information below.
-                  </p>
-                </div>
-              </div>
-
-              <div className="hidden rounded-full bg-sky-100 px-3 py-1.5 text-xs font-semibold text-sky-700 sm:block">
-                Student Registration
-              </div>
-            </div>
-          </div>
-
-          {/* ================= BODY ================= */}
-          <div className="p-5 sm:p-7">
-            <div className="mb-6 flex items-center gap-3">
-              <div className="h-1 w-8 rounded-full bg-sky-500" />
-
-              <h2 className="text-lg font-bold text-slate-800">
-                Student Information
-              </h2>
-            </div>
-
-            {/* =====================================================
-                3 COLUMN FORM
-                Desktop: 3 columns
-                Tablet: 2 columns
-                Mobile: 1 column
-            ====================================================== */}
-            <div className="grid grid-cols-1 gap-x-6 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">
-              {/* ROW 1 */}
-              <InputField
-                label="Student Name"
-                name="name"
-                placeholder="Enter student&rsquo;s full name"
-                required
-              />
-              <InputField
-                label="Student ID"
-                name="studentIdNumber"
-                placeholder="Enter student ID"
-                required
-              />
+              <Field placeholder="S-1001" label="Student ID" name="studentIdNumber" required />
 
               <SelectField
                 label="Class"
                 name="admission"
-                value={formSelectData.admission}
-                onChange={handleChange}
-                required>
-                <option value="">Select class</option>
-                <option value="One">Class One</option>
-                <option value="Two">Class Two</option>
-                <option value="Three">Class Three</option>
-                <option value="Four">Class Four</option>
-                <option value="Five">Class Five</option>
-                <option value="Six">Class Six</option>
-                <option value="Seven">Class Seven</option>
-                <option value="Eight">Class Eight</option>
-                <option value="Nine">Class Nine</option>
-                <option value="Ten">Class Ten</option>
-              </SelectField>
-
-              <InputField
-                label="Roll Number"
-                name="roll"
-                placeholder="Enter roll number"
+                value={details.admission}
+                onChange={handleDetailChange}
+                options={CLASSES}
+                placeholder="Select class"
                 required
               />
 
-              {/* ROW 2 */}
+              <Field placeholder="e.g. 23" label="Roll number" name="roll" required />
+
               <SelectField
                 label="Gender"
                 name="gender"
-                value={formSelectData.gender}
-                onChange={handleChange}
-                required>
-                <option value="">Select gender</option>
-                <option value="male">Male</option>
-                <option value="female">Female</option>
-              </SelectField>
+                value={details.gender}
+                onChange={handleDetailChange}
+                options={GENDERS}
+                placeholder="Select gender"
+                required
+              />
 
-              <InputField
-                label="Date of Birth"
+              <Field
+                label="Date of birth"
                 name="dateOfBirth"
                 type="date"
-                value={formSelectData.dateOfBirth}
-                onChange={handleChange}
+                value={details.dateOfBirth}
+                onChange={handleDetailChange}
                 required
               />
 
               <SelectField
-                label="Blood Group"
+                label="Blood group"
                 name="bloodGroup"
-                value={formSelectData.bloodGroup}
-                onChange={handleChange}
-                required>
-                <option value="">Select blood group</option>
-                <option value="A+">A+</option>
-                <option value="A-">A-</option>
-                <option value="B+">B+</option>
-                <option value="B-">B-</option>
-                <option value="AB+">AB+</option>
-                <option value="AB-">AB-</option>
-                <option value="O+">O+</option>
-                <option value="O-">O-</option>
-              </SelectField>
+                value={details.bloodGroup}
+                onChange={handleDetailChange}
+                options={BLOOD_GROUPS}
+                placeholder="Select blood group"
+                required
+              />
 
-              {/* ROW 3 */}
               <SelectField
                 label="Religion"
                 name="religious"
-                value={formSelectData.religious}
-                onChange={handleChange}
-                required>
-                <option value="">Select religion</option>
-                <option value="islam">Islam</option>
-                <option value="hindu">Hindu</option>
-                <option value="buddist">Buddhist</option>
-              </SelectField>
-
-              <InputField
-                label="Father&rsquo;s Name"
-                name="fatherName"
-                placeholder="Enter father&rsquo;s name"
+                value={details.religious}
+                onChange={handleDetailChange}
+                options={RELIGIONS}
+                placeholder="Select religion"
                 required
               />
+            </FormSection>
 
-              <InputField
-                label="Mother&rsquo;s Name"
-                name="motherName"
-                placeholder="Enter mother&rsquo;s name"
-                required
-              />
+            <FormSection title="Family" className="border-t border-slate-200 pt-8">
+              <Field placeholder="e.g. Zahed Iqbal" label="Father's name" name="fatherName" required />
 
-              {/* ROW 4 */}
-              <InputField
-                label="Email Address"
+              <Field placeholder="e.g. Jarin Tasnim" label="Mother's name" name="motherName" required />
+            </FormSection>
+
+            <FormSection title="Contact" className="border-t border-slate-200 pt-8">
+              <Field
+                label="Email"
                 name="email"
                 type="email"
-                placeholder="student@example.com"
+                placeholder="name@example.com"
                 required
               />
 
-              <InputField
-                label="Contact Number"
+              <Field
+                label="Contact number"
                 name="contact"
                 type="tel"
                 placeholder="01XXXXXXXXX"
                 required
               />
 
-              <InputField
-                label="Emergency Contact"
+              <Field
+                label="Emergency contact"
                 name="emergencyContactNo"
                 type="tel"
-                placeholder="Emergency contact number"
+                placeholder="01XXXXXXXXX"
                 required
               />
 
-              {/* ADDRESS */}
-              <div className="sm:col-span-2 lg:col-span-3">
-                <InputField
+              <div className="sm:col-span-2">
+                <Field
                   label="Address"
                   name="address"
-                  placeholder="Enter student&rsquo;s full address"
+                  placeholder="House, road, area, city"
                   required
                 />
               </div>
-            </div>
+            </FormSection>
 
-            {/* ================= PHOTO ================= */}
-            <div className="mt-8 border-t border-slate-200 pt-7">
-              <div className="mb-5 flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-sky-50 text-sky-600">
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    strokeWidth={1.7}
-                    stroke="currentColor"
-                    className="h-5 w-5">
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.659 2.659m-18.75 3.75h16.5a2.25 2.25 0 0 0 2.25-2.25V6.75a2.25 2.25 0 0 0-2.25-2.25H4.5A2.25 2.25 0 0 0 2.25 6.75v11.25A2.25 2.25 0 0 0 4.5 20.25Zm10.5-11.25h.008v.008H15V9Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"
-                    />
-                  </svg>
-                </div>
+            {/* PHOTO */}
 
-                <div>
-                  <h3 className="text-base font-bold text-slate-800">
-                    Student Photo
-                  </h3>
+            <section className="border-t border-slate-200 pt-8">
+              <h2 className="text-sm font-semibold text-slate-900">
+                Photo <span className="font-normal text-rose-500">*</span>
+              </h2>
 
-                  <p className="text-xs text-slate-500">
-                    Upload a clear profile image.
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-[140px_1fr]">
-                <div className="flex h-32 w-32 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
+              <div className="mt-4 flex flex-col gap-5 sm:flex-row sm:items-center">
+                <div className="flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
                   {previewUrl ? (
+                    // Blob URL preview; next/image does not apply here.
                     <img
                       src={previewUrl}
-                      alt="Student preview"
+                      alt="Selected student photo"
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      fill="none"
-                      viewBox="0 0 24 24"
+                    <UserRound
+                      size={36}
                       strokeWidth={1.5}
-                      stroke="currentColor"
-                      className="h-10 w-10 text-slate-300">
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z"
-                      />
-                    </svg>
+                      aria-hidden="true"
+                      className="text-slate-300"
+                    />
                   )}
                 </div>
 
-                <div>
+                <div className="min-w-0">
                   <label
-                    htmlFor="student-image"
-                    className="flex min-h-32 cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50 px-5 py-5 text-center transition hover:border-sky-400 hover:bg-sky-50">
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      strokeWidth={1.6}
-                      stroke="currentColor"
-                      className="mb-2 h-7 w-7 text-sky-500">
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="M12 16.5V9.75m0 0 3 3m-3-3-3 3M6.75 19.5h10.5A2.25 2.25 0 0 0 19.5 17.25v-10.5A2.25 2.25 0 0 0 17.25 4.5H6.75A2.25 2.25 0 0 0 4.5 6.75v10.5a2.25 2.25 0 0 0 2.25 2.25Z"
-                      />
-                    </svg>
-
-                    <span className="text-sm font-semibold text-slate-700">
-                      Click to upload student photo
-                    </span>
-
-                    <span className="mt-1 text-xs text-slate-400">
-                      PNG, JPG or JPEG • Maximum 5MB
-                    </span>
-
-                    {selectedFile && (
-                      <span className="mt-2 max-w-full truncate text-xs font-semibold text-sky-600">
-                        {selectedFile.name}
-                      </span>
-                    )}
+                    htmlFor="student-photo"
+                    className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 ${FOCUS_RING}`}
+                  >
+                    <ImageUp size={16} aria-hidden="true" />
+                    {selectedFile ? "Change photo" : "Upload photo"}
                   </label>
 
+                  <p className="mt-2 text-xs text-slate-500">
+                    {selectedFile
+                      ? selectedFile.name
+                      : "JPG or PNG, up to 5 MB"}
+                  </p>
+
                   <input
-                    id="student-image"
+                    id="student-photo"
                     type="file"
                     name="file"
-                    accept="image/png,image/jpeg,image/jpg"
+                    accept="image/png,image/jpeg"
                     onChange={handleFileChange}
-                    className="hidden"
+                    className="sr-only"
                   />
                 </div>
               </div>
-            </div>
+            </section>
           </div>
 
-          {/* ================= FOOTER ================= */}
-          <div className="flex flex-col-reverse gap-3 border-t border-slate-200 bg-slate-50 px-5 py-5 sm:flex-row sm:justify-end sm:px-7">
+          {/* FOOTER */}
+
+          <div className="flex flex-col-reverse gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4 sm:flex-row sm:justify-end sm:px-8">
             <button
               type="button"
               onClick={() => router.back()}
               disabled={isLoading}
-              className="inline-flex h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-7 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50">
+              className={`inline-flex h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-5 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+            >
               Cancel
             </button>
 
             <button
               type="submit"
               disabled={isLoading}
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-sky-500 px-8 text-sm font-semibold text-white shadow-sm transition hover:bg-sky-600 hover:shadow-md active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60">
+              className={`inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS_RING}`}
+            >
               {isLoading ? (
                 <>
-                  <svg
-                    className="h-4 w-4 animate-spin"
-                    xmlns="http://www.w3.org/2000/svg"
-                    fill="none"
-                    viewBox="0 0 24 24">
-                    <circle
-                      className="opacity-25"
-                      cx="12"
-                      cy="12"
-                      r="10"
-                      stroke="currentColor"
-                      strokeWidth="4"
-                    />
-                    <path
-                      className="opacity-75"
-                      fill="currentColor"
-                      d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4Z"
-                    />
-                  </svg>
-                  Saving...
+                  <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                  Saving…
                 </>
               ) : (
                 <>
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    strokeWidth={2}
-                    stroke="currentColor"
-                    className="h-4 w-4">
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="m4.5 12.75 6 6 9-13.5"
-                    />
-                  </svg>
-                  Add Student
+                  <Plus size={16} aria-hidden="true" />
+                  Add student
                 </>
               )}
             </button>
@@ -505,109 +500,4 @@ const AddNewStudentPage = () => {
   );
 };
 
-/* =========================================================
-   INPUT FIELD
-========================================================= */
-
-interface InputFieldProps {
-  label: string;
-  name: string;
-  type?: string;
-  placeholder?: string;
-  required?: boolean;
-  value?: string;
-  onChange?: (e: ChangeEvent<HTMLInputElement>) => void;
-}
-
-const InputField = ({
-  label,
-  name,
-  type = "text",
-  placeholder,
-  required = false,
-  value,
-  onChange,
-}: InputFieldProps) => {
-  return (
-    <div className="min-w-0">
-      <label
-        htmlFor={name}
-        className="mb-2 block text-sm font-semibold text-slate-700">
-        {label}
-        {required && <span className="ml-1 text-red-500">*</span>}
-      </label>
-
-      <input
-        id={name}
-        type={type}
-        name={name}
-        value={value}
-        onChange={onChange}
-        placeholder={placeholder}
-        required={required}
-        className="h-10 w-full border border-slate-300 bg-white px-4 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-sky-400 focus:ring-4 focus:ring-sky-100"
-      />
-    </div>
-  );
-};
-
-/* =========================================================
-   SELECT FIELD
-========================================================= */
-
-interface SelectFieldProps {
-  label: string;
-  name: string;
-  value: string;
-  onChange: (e: ChangeEvent<HTMLSelectElement>) => void;
-  children: React.ReactNode;
-  required?: boolean;
-}
-
-const SelectField = ({
-  label,
-  name,
-  value,
-  onChange,
-  children,
-  required = false,
-}: SelectFieldProps) => {
-  return (
-    <div className="min-w-0">
-      <label
-        htmlFor={name}
-        className="mb-2 block text-sm font-semibold text-slate-700">
-        {label}
-        {required && <span className="ml-1 text-red-500">*</span>}
-      </label>
-
-      <div className="relative">
-        <select
-          id={name}
-          name={name}
-          value={value}
-          onChange={onChange}
-          required={required}
-          className="h-10 w-full appearance-none border border-slate-300 bg-white px-4 pr-10 text-sm text-slate-700 outline-none transition hover:border-slate-300 focus:border-sky-400 focus:ring-4 focus:ring-sky-100">
-          {children}
-        </select>
-
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          fill="none"
-          viewBox="0 0 24 24"
-          strokeWidth={1.8}
-          stroke="currentColor"
-          className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400">
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="m19.5 8.25-7.5 7.5-7.5-7.5"
-          />
-        </svg>
-      </div>
-    </div>
-  );
-};
-
-export default AddNewStudentPage;
+export default AddStudentPage;

@@ -1,616 +1,466 @@
 
 "use client";
 
-import { useMemo, useState } from "react";
-import {
-  CalendarDays,
-  Check,
-  RefreshCw,
-  Save,
-  UserCheck,
-  Users,
-} from "lucide-react";
-
-
-
-
-import { useOfficialsQuery } from "@/redux/api/officialApi";
+import { useMemo, useState, type ChangeEvent } from "react";
+import { Check, RefreshCw } from "lucide-react";
 import { toast } from "react-toastify";
-import { AttendanceStatusType, useCreateOfficialAttendanceMutation, useGetOfficialAttendanceQuery } from "@/redux/api/attendance/officialAttendanceApi";
+import { useOfficialsQuery } from "@/redux/api/officialApi";
+import {
+  useCreateOfficialAttendanceMutation,
+  useGetOfficialAttendanceQuery,
+} from "@/redux/api/attendance/officialAttendanceApi";
 
-type ManualStatus = "Present" | "Absent";
+// --------------------------------------------------
+// Constants & types
+// --------------------------------------------------
+
+type ManualStatus = "PRESENT" | "ABSENT";
+
+interface Official {
+  id: string | number;
+  name?: string;
+  officialName?: string;
+  firstName?: string;
+  lastName?: string;
+  designation?: string;
+  contact?: string;
+}
+
+interface AttendanceRecord {
+  officialId?: string | number;
+  official?: { id?: string | number };
+  attendanceDate: string | Date;
+  status: string;
+  method?: string;
+}
+
+const FOCUS_RING =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2";
+
+const CONTROL_CLASS =
+  "h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 transition-colors hover:border-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400";
+
+// --------------------------------------------------
+// Helpers
+// --------------------------------------------------
+
+const pad = (value: number) => String(value).padStart(2, "0");
+
+// Local calendar date. toISOString() returns UTC, which can be the previous day.
+const getLocalDate = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+};
+
+// Reads the date without timezone shifting when the API returns an ISO string.
+const getDateKey = (value?: string | Date) => {
+  if (!value) return "";
+
+  if (typeof value === "string") {
+    const datePart = value.slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(datePart)) return datePart;
+  }
+
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return "";
+
+  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())}`;
+};
+
+const getOfficialName = (official: Official) =>
+  official.name ||
+  official.officialName ||
+  `${official.firstName ?? ""} ${official.lastName ?? ""}`.trim() ||
+  "Unknown official";
+
+const formatMethod = (method?: string) =>
+  method ? method.charAt(0) + method.slice(1).toLowerCase() : "";
+
+// --------------------------------------------------
+// Small UI pieces
+// --------------------------------------------------
+
+const StatusBadge = ({ status }: { status: string }) => {
+  const isPresent = status?.toUpperCase() === "PRESENT";
+
+  return (
+    <span
+      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
+        isPresent
+          ? "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200"
+          : "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200"
+      }`}
+    >
+      {isPresent ? "Present" : "Absent"}
+    </span>
+  );
+};
+
+// --------------------------------------------------
+// Page
+// --------------------------------------------------
 
 export default function OfficialAttendancePage() {
-  const [date, setDate] = useState(
-    new Date().toISOString().split("T")[0],
-  );
-
+  const [date, setDate] = useState(getLocalDate);
   const [selectedOfficialId, setSelectedOfficialId] = useState("");
-
-  const [selectedStatus, setSelectedStatus] = useState<
+  // Unsaved status changes, keyed by official id.
+  const [pendingStatus, setPendingStatus] = useState<
     Record<string, ManualStatus>
   >({});
 
-  // Official list
+  // --------------------------------------------------
+  // Data
+  // --------------------------------------------------
+
   const {
     data: officialResponse,
     isLoading: officialsLoading,
     refetch: refetchOfficials,
   } = useOfficialsQuery({});
 
-  const officialsData = officialResponse?.officials ?? [];
+  const officials: Official[] = useMemo(() => {
+    if (Array.isArray(officialResponse)) return officialResponse;
+    return officialResponse?.officials ?? [];
+  }, [officialResponse]);
 
-  // Official attendance records
   const {
     data: attendanceResponse,
     isFetching,
     refetch: refetchAttendance,
   } = useGetOfficialAttendanceQuery({});
 
-  const attendance = attendanceResponse ?? [];
+  const attendance: AttendanceRecord[] = useMemo(
+    () => (Array.isArray(attendanceResponse) ? attendanceResponse : attendanceResponse ?? []),
+    [attendanceResponse],
+  );
 
-  // Existing bulk attendance mutation
-  const [
-    addOfficialAttendance,
-    { isLoading: savingAttendance },
-  ] = useCreateOfficialAttendanceMutation();
+  const [createOfficialAttendance, { isLoading: saving }] =
+    useCreateOfficialAttendanceMutation();
 
-  // Refresh both APIs
-  const handleRefresh = async () => {
-    try {
-      await Promise.all([
-        refetchOfficials(),
-        refetchAttendance(),
-      ]);
-    } catch (error) {
-      console.error("Failed to refresh attendance:", error);
-    }
-  };
+  // Officials shown in the table: one when filtered, otherwise all.
+  const visibleOfficials = useMemo(
+    () =>
+      selectedOfficialId
+        ? officials.filter((o) => String(o.id) === selectedOfficialId)
+        : officials,
+    [officials, selectedOfficialId],
+  );
 
-  // Format date consistently using local calendar date
-  const getDateKey = (value: string | Date) => {
-    const parsedDate = new Date(value);
+  const attendanceByOfficial = useMemo(() => {
+    const map: Record<string, AttendanceRecord> = {};
 
-    if (Number.isNaN(parsedDate.getTime())) return "";
-
-    const year = parsedDate.getFullYear();
-    const month = String(parsedDate.getMonth() + 1).padStart(2, "0");
-    const day = String(parsedDate.getDate()).padStart(2, "0");
-
-    return `${year}-${month}-${day}`;
-  };
-
-  // Official options
-  const officialOptions = useMemo(() => {
-    return officialsData
-      .filter((official: any) => official?.id)
-      .map((official: any) => ({
-        id: String(official.id),
-        name:
-          official.name ||
-          official.officialName ||
-          `${official.firstName || ""} ${official.lastName || ""}`.trim() ||
-          "Unknown Official",
-      }));
-  }, [officialsData]);
-
-  // Selected official
-  const selectedOfficials = useMemo(() => {
-    if (!selectedOfficialId) return [];
-
-    return officialsData.filter(
-      (official: any) =>
-        String(official.id) === selectedOfficialId,
-    );
-  }, [officialsData, selectedOfficialId]);
-
-  // Filter attendance records by selected date
-  const selectedDateAttendance = useMemo(() => {
-    return attendance.filter((item: any) => {
-      const attendanceDate = item.attendanceDate;
-
-      return attendanceDate && getDateKey(attendanceDate) === date;
-    });
-  }, [attendance, date]);
-
-  // Attendance lookup by official ID
-  const attendanceMap = useMemo(() => {
-    const map: Record<string, any> = {};
-
-    selectedDateAttendance.forEach((item: any) => {
-      const officialId =
-        item.officialId ??
-        item.official?.id;
-
-      if (officialId !== undefined && officialId !== null) {
-        map[String(officialId)] = item;
-      }
-    });
-
-    return map;
-  }, [selectedDateAttendance]);
-
-  // Present / Absent summary
-  const attendanceSummary = useMemo(() => {
-    const summary = {
-      Present: 0,
-      Absent: 0,
-    };
-
-    selectedOfficials.forEach((official: any) => {
-      const record = attendanceMap[String(official.id)];
-
-      const status = record?.status?.toLowerCase();
-
-      if (status === "present") summary.Present++;
-      if (status === "absent") summary.Absent++;
-    });
-
-    return summary;
-  }, [selectedOfficials, attendanceMap]);
-
-  // Change manual status
-  const handleStatusChange = (
-    officialId: string,
-    status: ManualStatus,
-  ) => {
-    setSelectedStatus((previous) => ({
-      ...previous,
-      [officialId]: status,
-    }));
-  };
-
-  // Save attendance using your existing mutation
-  const saveAttendance = async (officialId: string) => {
-    const official = selectedOfficials.find(
-      (item: any) => String(item.id) === officialId,
-    );
-
-
-
-    if (!official) {
-      toast.error("Official not found.");
-      return;
-    }
-
-    const existing = attendanceMap[officialId];
-
-    const status: ManualStatus =
-      selectedStatus[officialId] ??
-      (existing?.status?.toLowerCase() === "absent"
-        ? "Absent"
-        : "Present");
-    console.log("official",official.id,date,status)
-
-    try {
-      await addOfficialAttendance({
-        officialId: String(official.id),
-        attendanceDate: date,
-        status: status === "Absent" ? "ABSENT" : "PRESENT",
-        method: "MANUAL",
-      }).unwrap();
-
-      setSelectedStatus((previous) => {
-        const updated = { ...previous };
-        delete updated[officialId];
-        return updated;
+    attendance
+      .filter((record) => getDateKey(record.attendanceDate) === date)
+      .forEach((record) => {
+        const officialId = record.officialId ?? record.official?.id;
+        if (officialId !== undefined && officialId !== null) {
+          map[String(officialId)] = record;
+        }
       });
 
-      toast.success("Official attendance saved successfully.");
+    return map;
+  }, [attendance, date]);
 
-      await refetchAttendance();
-    } catch (error: any) {
-      console.error("Failed to save official attendance:", error);
+  const summary = useMemo(() => {
+    let present = 0;
+    let absent = 0;
 
-      toast.error(
-        error?.data?.message || "Failed to save attendance.",
-      );
+    visibleOfficials.forEach((official) => {
+      const status = attendanceByOfficial[String(official.id)]?.status?.toUpperCase();
+      if (status === "PRESENT") present++;
+      else if (status === "ABSENT") absent++;
+    });
+
+    return { present, absent };
+  }, [visibleOfficials, attendanceByOfficial]);
+
+  // Saved status wins; otherwise pending change; otherwise Present.
+  const statusFor = (official: Official): ManualStatus => {
+    const saved = attendanceByOfficial[String(official.id)]?.status?.toUpperCase();
+    if (saved === "PRESENT" || saved === "ABSENT") return saved;
+
+    return pendingStatus[String(official.id)] ?? "PRESENT";
+  };
+
+  // --------------------------------------------------
+  // Actions
+  // --------------------------------------------------
+
+  const handleDateChange = (e: ChangeEvent<HTMLInputElement>) => {
+    setDate(e.target.value);
+    setPendingStatus({});
+  };
+
+  const handleOfficialChange = (e: ChangeEvent<HTMLSelectElement>) => {
+    setSelectedOfficialId(e.target.value);
+    setPendingStatus({});
+  };
+
+  const handleStatusChange = (officialId: string, status: ManualStatus) => {
+    setPendingStatus((prev) => ({ ...prev, [officialId]: status }));
+  };
+
+  const handleRefresh = async () => {
+    try {
+      await Promise.all([refetchOfficials(), refetchAttendance()]);
+    } catch (error) {
+      console.error("Refresh failed:", error);
+      toast.error("Could not refresh attendance.");
     }
   };
 
-  // Save attendance for selected official
-  const saveAllAttendance = async () => {
-    if (!selectedOfficialId) {
-      toast.error("Please select an official first.");
-      return;
-    }
-
-    if (selectedOfficials.length === 0) {
-      toast.error("No official found.");
-      return;
-    }
-
-    const official = selectedOfficials[0];
+  const saveAttendance = async (official: Official) => {
     const officialId = String(official.id);
-    const existing = attendanceMap[officialId];
-
-    const status: ManualStatus =
-      selectedStatus[officialId] ??
-      (existing?.status?.toLowerCase() === "absent"
-        ? "Absent"
-        : "Present");
 
     try {
-      await addOfficialAttendance({
-        officialId: String(official.id),
+      await createOfficialAttendance({
+        officialId,
         attendanceDate: date,
-        status: status === "Absent" ? "ABSENT" : "PRESENT",
+        status: statusFor(official),
         method: "MANUAL",
       }).unwrap();
 
-      setSelectedStatus({});
+      toast.success("Attendance saved.");
 
-      toast.success("Official attendance saved successfully.");
+      setPendingStatus((prev) => {
+        const next = { ...prev };
+        delete next[officialId];
+        return next;
+      });
 
       await refetchAttendance();
     } catch (error: any) {
-      console.error("Failed to save official attendance:", error);
-
-      toast.error(
-        error?.data?.message || "Failed to save attendance.",
-      );
+      console.error("Failed to save attendance:", error);
+      toast.error(error?.data?.message || "Could not save attendance.");
     }
   };
 
-  // Change selected official
-  const handleOfficialChange = (officialId: string) => {
-    setSelectedOfficialId(officialId);
-    setSelectedStatus({});
-  };
+  // --------------------------------------------------
+  // Page
+  // --------------------------------------------------
 
   return (
-    <div className="min-h-screen space-y-6 bg-slate-50 p-6">
-      {/* HEADER */}
-      <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800">
-            Official Attendance
-          </h1>
+    <div className="min-h-screen w-full bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-7xl space-y-6">
+        {/* HEADER */}
 
-          <p className="mt-1 text-sm text-slate-500">
-            Manage daily official attendance.
-          </p>
-        </div>
-
-        <button
-          onClick={handleRefresh}
-          disabled={isFetching || officialsLoading}
-          className="flex items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
-        >
-          <RefreshCw
-            className={`h-4 w-4 ${isFetching || officialsLoading
-                ? "animate-spin"
-                : ""
-              }`}
-          />
-          Refresh
-        </button>
-      </div>
-
-      {/* FILTERS + ATTENDANCE SUMMARY */}
-      <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">
-          {/* DATE FILTER */}
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <label className="mb-2 block text-sm font-medium text-gray-700">
-              Attendance Date
-            </label>
-
-            <div className="flex items-center gap-2 border border-gray-300 bg-white px-3 transition focus-within:ring-2 focus-within:ring-blue-100">
-              <CalendarDays className="h-4 w-4 shrink-0 text-gray-500" />
-
-              <input
-                type="date"
-                value={date}
-                onChange={(event) => {
-                  setDate(event.target.value);
-                  setSelectedStatus({});
-                }}
-                className="w-full py-2 text-sm outline-none"
-              />
-            </div>
-          </div>
-
-          {/* OFFICIAL FILTER */}
-          <div>
-            <label className="mb-2 block text-sm font-medium text-gray-700">
-              Select Official
-            </label>
-
-            <select
-              value={selectedOfficialId}
-              onChange={(event) =>
-                handleOfficialChange(event.target.value)
-              }
-              disabled={officialsLoading}
-              className="w-full border border-gray-300 bg-white px-3 py-2 text-sm outline-none transition focus:ring-2 focus:ring-blue-100 disabled:opacity-50"
-            >
-              <option value="">Select Official</option>
-
-              {officialOptions.map((official: any) => (
-                <option key={official.id} value={official.id}>
-                  {official.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* PRESENT SUMMARY */}
-          <div className="flex items-center justify-between rounded-lg border border-green-100 bg-green-50 px-4 py-3">
-            <div>
-              <p className="text-sm font-medium text-green-700">
-                Present
-              </p>
-
-              <p className="mt-1 text-2xl font-bold text-green-700">
-                {selectedOfficialId
-                  ? attendanceSummary.Present
-                  : 0}
-              </p>
-            </div>
-
-            <div className="rounded-full bg-white p-3">
-              <UserCheck className="h-5 w-5 text-green-600" />
-            </div>
-          </div>
-
-          {/* ABSENT SUMMARY */}
-          <div className="flex items-center justify-between rounded-lg border border-red-100 bg-red-50 px-4 py-3">
-            <div>
-              <p className="text-sm font-medium text-red-700">
-                Absent
-              </p>
-
-              <p className="mt-1 text-2xl font-bold text-red-700">
-                {selectedOfficialId
-                  ? attendanceSummary.Absent
-                  : 0}
-              </p>
-            </div>
-
-            <div className="rounded-full bg-white p-3">
-              <Users className="h-5 w-5 text-red-600" />
-            </div>
-          </div>
-        </div>
-
-        {/* SELECTED OFFICIAL INFO */}
-        {selectedOfficialId && selectedOfficials.length > 0 && (
-          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3 text-sm text-gray-600">
-            <Users className="h-4 w-4 text-blue-500" />
-
-            <span>
-              <strong className="text-gray-800">Official:</strong>{" "}
-              {officialOptions.find(
-                (item: any) => item.id === selectedOfficialId,
-              )?.name ?? "Selected Official"}
-            </span>
-          </div>
-        )}
-      </div>
-
-      {/* OFFICIAL ATTENDANCE TABLE */}
-      <div className="rounded-xl border border-gray-200 bg-white shadow-sm">
-        <div className="flex flex-col justify-between gap-3 border-b p-5 md:flex-row md:items-center">
-          <div>
-            <h2 className="text-lg font-semibold text-slate-800">
-              Manual Attendance
-            </h2>
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">
+              Official attendance
+            </h1>
+            <p className="mt-1 text-sm text-slate-500">
+              Record daily attendance for officials.
+            </p>
           </div>
 
           <button
-            onClick={saveAllAttendance}
-            disabled={
-              savingAttendance ||
-              officialsLoading ||
-              !selectedOfficialId ||
-              selectedOfficials.length === 0
-            }
-            className="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            type="button"
+            onClick={handleRefresh}
+            disabled={isFetching || officialsLoading}
+            className={`inline-flex h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
           >
-            <Save className="h-4 w-4" />
-
-            {savingAttendance
-              ? "Saving..."
-              : "Save All Attendance"}
+            <RefreshCw
+              size={15}
+              aria-hidden="true"
+              className={isFetching || officialsLoading ? "animate-spin" : ""}
+            />
+            Refresh
           </button>
-        </div>
+        </header>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b bg-gray-50 text-gray-600">
-              <tr>
-                <th className="px-5 py-4">#</th>
-                <th className="px-5 py-4">Official</th>
-                <th className="px-5 py-4">Designation</th>
-                <th className="px-5 py-4">Contact</th>
-                <th className="px-5 py-4">Current Status</th>
-                <th className="px-5 py-4">Manual Status</th>
-                <th className="px-5 py-4">Method</th>
-                <th className="px-5 py-4">Action</th>
-              </tr>
-            </thead>
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          {/* FILTERS */}
 
-            <tbody>
-              {!selectedOfficialId ? (
-                <tr>
-                  <td
-                    colSpan={8}
-                    className="px-5 py-10 text-center text-gray-500"
-                  >
-                    Please select an official to mark attendance.
-                  </td>
+          <div className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 sm:p-6">
+            <div>
+              <label
+                htmlFor="attendance-date"
+                className="mb-1.5 block text-sm font-medium text-slate-700"
+              >
+                Date
+              </label>
+              <input
+                id="attendance-date"
+                type="date"
+                value={date}
+                onChange={handleDateChange}
+                className={CONTROL_CLASS}
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="attendance-official"
+                className="mb-1.5 block text-sm font-medium text-slate-700"
+              >
+                Official
+              </label>
+              <select
+                id="attendance-official"
+                value={selectedOfficialId}
+                onChange={handleOfficialChange}
+                disabled={officialsLoading}
+                className={CONTROL_CLASS}
+              >
+                <option value="">All officials</option>
+                {officials
+                  .filter((official) => official?.id)
+                  .map((official) => (
+                    <option key={String(official.id)} value={String(official.id)}>
+                      {getOfficialName(official)}
+                    </option>
+                  ))}
+              </select>
+            </div>
+          </div>
+
+          {/* TOOLBAR */}
+
+          <div className="border-t border-slate-200 px-5 py-4 sm:px-6">
+            <p className="text-sm text-slate-500">
+              <span className="font-medium text-slate-900">
+                {visibleOfficials.length}{" "}
+                {visibleOfficials.length === 1 ? "official" : "officials"}
+              </span>
+              <span className="mx-2 text-slate-300">·</span>
+              <span className="text-emerald-700">{summary.present} present</span>
+              <span className="mx-2 text-slate-300">·</span>
+              <span className="text-rose-700">{summary.absent} absent</span>
+            </p>
+          </div>
+
+          {/* TABLE */}
+
+          <div className="overflow-x-auto border-t border-slate-200">
+            <table className="w-full min-w-[720px] border-collapse text-left text-sm">
+              <caption className="sr-only">
+                Official attendance for the selected date
+              </caption>
+
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50">
+                  <th scope="col" className="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    No.
+                  </th>
+                  <th scope="col" className="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    Official
+                  </th>
+                  <th scope="col" className="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    Contact
+                  </th>
+                  <th scope="col" className="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    Saved status
+                  </th>
+                  <th scope="col" className="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    Mark as
+                  </th>
+                  <th scope="col" className="px-5 py-3 text-right">
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
-              ) : officialsLoading ? (
-                <tr>
-                  <td
-                    colSpan={8}
-                    className="px-5 py-10 text-center text-gray-500"
-                  >
-                    Loading officials...
-                  </td>
-                </tr>
-              ) : selectedOfficials.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={8}
-                    className="px-5 py-10 text-center text-gray-500"
-                  >
-                    No official found.
-                  </td>
-                </tr>
-              ) : (
-                selectedOfficials.map((official: any, index: number) => {
-                  const officialId = String(official.id);
-                  const existing = attendanceMap[officialId];
+              </thead>
 
-                  const status: ManualStatus =
-                    selectedStatus[officialId] ??
-                    (existing?.status?.toLowerCase() === "absent"
-                      ? "Absent"
-                      : "Present");
+              <tbody className="divide-y divide-slate-100">
+                {officialsLoading ? (
+                  <tr>
+                    <td colSpan={6} className="px-6 py-14 text-center text-sm text-slate-500">
+                      Loading officials…
+                    </td>
+                  </tr>
+                ) : visibleOfficials.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-6 py-14 text-center text-sm text-slate-500">
+                      No officials found.
+                    </td>
+                  </tr>
+                ) : (
+                  visibleOfficials.map((official, index) => {
+                    const officialId = String(official.id);
+                    const saved = attendanceByOfficial[officialId];
+                    const name = getOfficialName(official);
 
-                  const officialName =
-                    official.name ||
-                    official.officialName ||
-                    `${official.firstName || ""} ${official.lastName || ""
-                      }`.trim() ||
-                    "Unknown Official";
+                    return (
+                      <tr
+                        key={officialId}
+                        className="transition-colors duration-150 hover:bg-slate-50"
+                      >
+                        <td className="px-5 py-3.5 tabular-nums text-slate-400">
+                          {String(index + 1).padStart(2, "0")}
+                        </td>
 
-                  return (
-                    <tr
-                      key={official.id}
-                      className="border-b last:border-0"
-                    >
-                      <td className="px-5 py-4">{index + 1}</td>
+                        <td className="px-5 py-3.5">
+                          <p className="font-medium text-slate-900">{name}</p>
+                          {official.designation && (
+                            <p className="text-xs text-slate-500">
+                              {official.designation}
+                            </p>
+                          )}
+                        </td>
 
-                      <td className="px-5 py-4">
-                        <p className="font-medium text-gray-800">
-                          {officialName}
-                        </p>
-                      </td>
+                        <td className="px-5 py-3.5 text-slate-600">
+                          {official.contact || <span className="text-slate-400">—</span>}
+                        </td>
 
-                      <td className="px-5 py-4">
-                        {official.designation || "—"}
-                      </td>
+                        <td className="px-5 py-3.5">
+                          {saved ? (
+                            <div className="space-y-1">
+                              <StatusBadge status={saved.status} />
+                              {saved.method && (
+                                <p className="text-xs text-slate-400">
+                                  {formatMethod(saved.method)}
+                                </p>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">Not marked</span>
+                          )}
+                        </td>
 
-                      <td className="px-5 py-4">
-                        {official.contact || "—"}
-                      </td>
+                        <td className="px-5 py-3.5">
+                          <select
+                            value={statusFor(official)}
+                            onChange={(e) =>
+                              handleStatusChange(
+                                officialId,
+                                e.target.value as ManualStatus,
+                              )
+                            }
+                            disabled={Boolean(saved)}
+                            aria-label={`Attendance for ${name}`}
+                            className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 transition-colors hover:border-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400"
+                          >
+                            <option value="PRESENT">Present</option>
+                            <option value="ABSENT">Absent</option>
+                          </select>
+                        </td>
 
-                      <td className="px-5 py-4">
-                        {existing ? (
-                          <StatusBadge status={existing.status} />
-                        ) : (
-                          <span className="text-gray-400">
-                            Not marked
-                          </span>
-                        )}
-                      </td>
-
-                      <td className="px-5 py-4">
-                        <select
-                          value={status}
-                          onChange={(event) =>
-                            handleStatusChange(
-                              officialId,
-                              event.target.value as ManualStatus,
-                            )
-                          }
-                          className="rounded-lg border border-gray-200 px-3 py-2 outline-none focus:ring-2 focus:ring-blue-100"
-                        >
-                          <option value="Present">Present</option>
-                          <option value="Absent">Absent</option>
-                        </select>
-                      </td>
-
-                      <td className="px-5 py-4">
-                        {existing ? (
-                          <MethodBadge method={existing.method} />
-                        ) : (
-                          <MethodBadge method="MANUAL" />
-                        )}
-                      </td>
-
-                      <td className="px-5 py-4">
-                        <button
-                          onClick={() => saveAttendance(officialId)}
-                          disabled={savingAttendance}
-                          className="flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 transition hover:bg-gray-50 disabled:opacity-50"
-                        >
-                          <Check className="h-4 w-4" />
-                          Save
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                        <td className="px-5 py-3.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => saveAttendance(official)}
+                            disabled={saving || Boolean(saved)}
+                            className={`inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+                          >
+                            {saved ? (
+                              <>
+                                <Check size={14} aria-hidden="true" />
+                                Saved
+                              </>
+                            ) : (
+                              "Save"
+                            )}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
       </div>
     </div>
-  );
-}
-
-// STATUS BADGE
-function StatusBadge({ status }: { status: string }) {
-  const normalizedStatus = status?.toLowerCase();
-
-  const classes: Record<string, string> = {
-    present: "bg-green-100 text-green-700",
-    absent: "bg-red-100 text-red-700",
-  };
-
-  return (
-    <span
-      className={`rounded-full px-3 py-1 text-xs font-medium ${classes[normalizedStatus] ?? "bg-gray-100 text-gray-700"
-        }`}
-    >
-      {status || "Unknown"}
-    </span>
-  );
-}
-
-// METHOD BADGE
-function MethodBadge({ method }: { method: string }) {
-  const config: Record<
-    string,
-    { label: string; className: string }
-  > = {
-    MANUAL: {
-      label: "Manual",
-      className: "bg-gray-100 text-gray-700",
-    },
-    FACE: {
-      label: "Face",
-      className: "bg-purple-100 text-purple-700",
-    },
-    BIOMETRIC: {
-      label: "Biometric",
-      className: "bg-blue-100 text-blue-700",
-    },
-    MOBILE: {
-      label: "Mobile",
-      className: "bg-indigo-100 text-indigo-700",
-    },
-    WEB: {
-      label: "Web",
-      className: "bg-gray-100 text-gray-700",
-    },
-  };
-
-  const item = config[method?.toUpperCase()] ?? {
-    label: method || "Unknown",
-    className: "bg-gray-100 text-gray-700",
-  };
-
-  return (
-    <span
-      className={`rounded-full px-3 py-1 text-xs font-medium ${item.className}`}
-    >
-      {item.label}
-    </span>
   );
 }

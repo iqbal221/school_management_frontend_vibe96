@@ -10,31 +10,25 @@
   font-style: normal;
 }
 
-
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
 body {
-  overflow-x: hidden;
-   overflow-y: auto;
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  overflow: hidden; /* Disable scrolling */
 }
 
+/* Lucide icons: fixed size unless a size class is set explicitly */
+svg.lucide:not([class*="h-"]):not([class*="w-"]) {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex-shrink: 0;
+}
+
+/* Prevent any SVG from stretching to its container by default */
+svg {
+  max-width: 100%;
+  flex-shrink: 0;
+}
+
+.Toastify__toast-icon svg {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}

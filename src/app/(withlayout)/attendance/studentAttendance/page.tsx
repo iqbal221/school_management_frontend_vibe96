@@ -1,935 +1,564 @@
 "use client";
 
-import { useMemo, useState } from "react";
-
-import {
-  CalendarDays,
-  Check,
-  RefreshCw,
-  Save,
-  UserCheck,
-  Users,
-} from "lucide-react";
-
-import {
-  useGetStudentAttendanceQuery,
-  useCreateStudentAttendanceMutation,
-} from "@/redux/api/attendance/studentAttendanceApi";
-
-import { useStudentsQuery } from "@/redux/api/studentApi";
+import { useMemo, useState, type ChangeEvent } from "react";
+import { Check, RefreshCw, Save } from "lucide-react";
 import { toast } from "react-toastify";
+import {
+  useCreateStudentAttendanceMutation,
+  useGetStudentAttendanceQuery,
+} from "@/redux/api/attendance/studentAttendanceApi";
+import { useStudentsQuery } from "@/redux/api/studentApi";
+
+/* =========================================================
+   TYPES
+========================================================= */
 
 type ManualStatus = "PRESENT" | "ABSENT";
 
-export default function StudentAttendancePage() {
-  // =========================================================
-  // DATE
-  // =========================================================
+// Derived from the mutation itself, so `method` and the other fields are
+// checked against the API's own types.
+type CreateAttendancePayload = Parameters<
+  ReturnType<typeof useCreateStudentAttendanceMutation>[0]
+>[0];
 
-  const [date, setDate] = useState(
-    new Date().toISOString().split("T")[0]
-  );
+type StudentRecord = {
+  id: string;
+  admission?: string | number | null;
+  name?: string | null;
+  studentName?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  roll?: string | number | null;
+  rollNumber?: string | number | null;
+};
 
-  // =========================================================
-  // SELECTED ADMISSION ID
-  // =========================================================
+type AttendanceRecord = {
+  studentId: string | number;
+  status: string;
+  method?: string | null;
+};
 
-  const [selectedAdmissionId, setSelectedAdmissionId] =
-    useState("");
+/* =========================================================
+   CONSTANTS
+========================================================= */
 
-  // =========================================================
-  // SELECTED STATUS
-  // =========================================================
+const CLASS_ORDER = [
+  "One",
+  "Two",
+  "Three",
+  "Four",
+  "Five",
+  "Six",
+  "Seven",
+  "Eight",
+  "Nine",
+  "Ten",
+];
 
-  const [selectedStatus, setSelectedStatus] =
-    useState<Record<string, ManualStatus>>({});
+const STUDENTS_QUERY = { limit: 10000, page: 1, sortBy: "", sortOrder: "" };
 
-  // =========================================================
-  // GET ATTENDANCE
-  // =========================================================
+const FOCUS_RING =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2";
 
-  const {
-    data: attendance = [],
-    isFetching,
-    refetch,
-  } = useGetStudentAttendanceQuery({
-    date,
+const CONTROL_CLASS =
+  "h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 transition-colors hover:border-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400";
+
+const ROW_SELECT_CLASS =
+  "h-9 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 transition-colors hover:border-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100";
+
+// The method sent with every attendance entry from this page.
+// If TypeScript reports an error on this line, replace it with one of the
+// exact values listed in AttendanceMethodType.
+const ATTENDANCE_METHOD = "MANUAL";
+
+/* =========================================================
+   HELPERS
+========================================================= */
+
+const pad = (value: number) => String(value).padStart(2, "0");
+
+// Local calendar date. toISOString() returns UTC, which can be the previous
+// day for early-morning hours in Bangladesh.
+const getLocalToday = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+};
+
+const isManualStatus = (value: string): value is ManualStatus =>
+  value === "PRESENT" || value === "ABSENT";
+
+const getStudentName = (student: StudentRecord) =>
+  student.name ||
+  student.studentName ||
+  `${student.firstName ?? ""} ${student.lastName ?? ""}`.trim() ||
+  "Unknown student";
+
+const getRoll = (student: StudentRecord) => student.roll ?? student.rollNumber;
+
+const formatMethod = (method?: string | null) =>
+  method ? method.charAt(0) + method.slice(1).toLowerCase() : "";
+
+const sortClasses = (classes: string[]) =>
+  [...classes].sort((a, b) => {
+    const ai = CLASS_ORDER.indexOf(a);
+    const bi = CLASS_ORDER.indexOf(b);
+    return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
   });
 
-  // =========================================================
-  // GET STUDENTS
-  // =========================================================
+/* =========================================================
+   SMALL COMPONENTS
+========================================================= */
+
+const StatusBadge = ({ status }: { status: string }) => {
+  const isPresent = status === "PRESENT";
+
+  return (
+    <span
+      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
+        isPresent
+          ? "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200"
+          : "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200"
+      }`}
+    >
+      {isPresent ? "Present" : "Absent"}
+    </span>
+  );
+};
+
+/* =========================================================
+   PAGE
+========================================================= */
+
+export default function StudentAttendancePage() {
+  const today = getLocalToday();
+
+  const [date, setDate] = useState(today);
+  const [selectedClass, setSelectedClass] = useState("");
+  // Unsaved status changes, keyed by student id.
+  const [pendingStatus, setPendingStatus] = useState<
+    Record<string, ManualStatus>
+  >({});
+
+  /* ---------- Data ---------- */
 
   const {
-    data,
-    isLoading: studentsLoading,
-  } = useStudentsQuery({});
+    data: attendanceData,
+    isFetching,
+    refetch,
+  } = useGetStudentAttendanceQuery({ date });
 
-  const studentsData = data?.students ?? [];
+  const { data: studentsData, isLoading: studentsLoading } =
+    useStudentsQuery(STUDENTS_QUERY);
 
-  console.log("studentsData:", studentsData);
+  const [createStudentAttendance, { isLoading: saving }] =
+    useCreateStudentAttendanceMutation();
 
-  // =========================================================
-  // CREATE ATTENDANCE
-  // =========================================================
+  const attendance = useMemo<AttendanceRecord[]>(
+    () => (attendanceData ?? []) as AttendanceRecord[],
+    [attendanceData],
+  );
 
-  const [
-    createStudentAttendance,
-    {
-      isLoading: savingAttendance,
-    },
-  ] = useCreateStudentAttendanceMutation();
+  const students = useMemo<StudentRecord[]>(
+    () => (studentsData?.students ?? []) as StudentRecord[],
+    [studentsData],
+  );
 
-  // =========================================================
-  // GET UNIQUE ADMISSION IDS
-  // =========================================================
+  const classes = useMemo(
+    () =>
+      sortClasses(
+        Array.from(
+          new Set(
+            students
+              .map((student) => student.admission)
+              .filter((value) => value !== null && value !== undefined && value !== "")
+              .map(String),
+          ),
+        ),
+      ),
+    [students],
+  );
 
-  const admissionIds = useMemo(() => {
-    const admissionMap = new Map<string, any>();
+  const classStudents = useMemo(
+    () =>
+      selectedClass
+        ? students.filter(
+            (student) => String(student.admission) === selectedClass,
+          )
+        : [],
+    [students, selectedClass],
+  );
 
-    studentsData.forEach((student: any) => {
-      const admissionId = student.admission;
-
-      if (!admissionId) {
-        return;
-      }
-
-      admissionMap.set(String(admissionId), {
-        id: String(admissionId),
-      });
+  const attendanceByStudent = useMemo(() => {
+    const map: Record<string, AttendanceRecord> = {};
+    attendance.forEach((record) => {
+      map[String(record.studentId)] = record;
     });
-
-    return Array.from(admissionMap.values());
-  }, [studentsData]);
-
-  // =========================================================
-  // GET STUDENTS BY ADMISSION ID
-  // =========================================================
-
-  const admissionStudents = useMemo(() => {
-    if (!selectedAdmissionId) {
-      return [];
-    }
-
-    return studentsData.filter(
-      (student: any) =>
-        String(student.admission) ===
-        String(selectedAdmissionId)
-    );
-  }, [
-    studentsData,
-    selectedAdmissionId,
-  ]);
-
-  // =========================================================
-  // ATTENDANCE MAP
-  // =========================================================
-
-  const attendanceMap = useMemo(() => {
-    const map: Record<string, any> = {};
-
-    attendance.forEach((item: any) => {
-      map[String(item.studentId)] = item;
-    });
-
     return map;
   }, [attendance]);
 
-  // =========================================================
-  // FILTER ATTENDANCE BY ADMISSION ID
-  // =========================================================
+  const summary = useMemo(() => {
+    let present = 0;
+    let absent = 0;
 
-  const admissionAttendance = useMemo(() => {
-    if (!selectedAdmissionId) {
-      return [];
-    }
-
-    return attendance.filter(
-      (item: any) =>
-        String(item.admission) ===
-        String(selectedAdmissionId)
-    );
-  }, [
-    attendance,
-    selectedAdmissionId,
-  ]);
-
-  /// =========================================================
-  // ATTENDANCE SUMMARY
-  // =========================================================
-
-  const attendanceSummary = useMemo(() => {
-    const summary = {
-      PRESENT: 0,
-      ABSENT: 0,
-    };
-
-    admissionStudents.forEach((student: any) => {
-      const attendanceRecord =
-        attendanceMap[String(student.id)];
-
-      // No attendance marked yet
-      if (!attendanceRecord) {
-        return;
-      }
-
-      const status =
-        attendanceRecord.status as ManualStatus;
-
-      if (status === "PRESENT") {
-        summary.PRESENT++;
-      } else if (status === "ABSENT") {
-        summary.ABSENT++;
-      }
+    classStudents.forEach((student) => {
+      const status = attendanceByStudent[String(student.id)]?.status;
+      if (status === "PRESENT") present++;
+      else if (status === "ABSENT") absent++;
     });
 
-    return summary;
-  }, [
-    admissionStudents,
-    attendanceMap,
-  ]);
+    return { present, absent };
+  }, [classStudents, attendanceByStudent]);
 
-  // =========================================================
-  // STATUS CHANGE
-  // =========================================================
+  // Pending change, else saved status, else Present by default.
+  const statusFor = (student: StudentRecord): ManualStatus => {
+    const pending = pendingStatus[String(student.id)];
+    if (pending) return pending;
 
-  const handleStatusChange = (
-    studentId: string,
-    status: ManualStatus
-  ) => {
-    setSelectedStatus((previous) => ({
-      ...previous,
-      [studentId]: status,
-    }));
+    const saved = attendanceByStudent[String(student.id)]?.status;
+    return saved && isManualStatus(saved) ? saved : "PRESENT";
   };
 
-  // =========================================================
-  // SAVE ONE STUDENT
-  // =========================================================
+  /* ---------- Actions ---------- */
 
-  const saveAttendance = async (
-    studentId: string
-  ) => {
-    const student = admissionStudents.find(
-      (item: any) =>
-        String(item.id) ===
-        String(studentId)
-    );
+  const buildPayload = (
+    student: StudentRecord,
+    status: ManualStatus,
+  ): CreateAttendancePayload => ({
+    studentId: student.id,
+    attendanceDate: date,
+    status,
+    method: ATTENDANCE_METHOD,
+  });
 
-    if (!student) {
-      console.error(
-        "Student not found:",
-        studentId
-      );
-      return;
-    }
+  const clearPendingFor = (ids: string[]) => {
+    setPendingStatus((prev) => {
+      const next = { ...prev };
+      ids.forEach((id) => delete next[id]);
+      return next;
+    });
+  };
 
-    const existing =
-      attendanceMap[String(studentId)];
+  const handleDateChange = (e: ChangeEvent<HTMLInputElement>) => {
+    setDate(e.target.value);
+    setPendingStatus({});
+  };
 
-    const status =
-      selectedStatus[studentId] ??
-      existing?.status ??
-      "PRESENT";
+  const handleClassChange = (e: ChangeEvent<HTMLSelectElement>) => {
+    setSelectedClass(e.target.value);
+    setPendingStatus({});
+  };
 
-    const admissionId =
-      student.admission ??
-      selectedAdmissionId;
+  const handleStatusChange = (studentId: string, status: ManualStatus) => {
+    setPendingStatus((prev) => ({ ...prev, [studentId]: status }));
+  };
 
-    const studentData: any = {
-      studentId: student.id,
-
-      admissionId: String(
-        admissionId
-      ),
-
-      attendanceDate: date,
-
-      status,
-
-      method: "MANUAL",
-    };
-
-    console.log(
-      "Saving attendance:",
-      studentData
-    );
-
+  const saveOne = async (student: StudentRecord) => {
     try {
       await createStudentAttendance(
-        studentData
+        buildPayload(student, statusFor(student)),
       ).unwrap();
 
-      toast.success(
-        "Attendance saved successfully"
-      );
-
-      setSelectedStatus((previous) => {
-        const updated = {
-          ...previous,
-        };
-
-        delete updated[studentId];
-
-        return updated;
-      });
-
+      toast.success(`Saved attendance for ${getStudentName(student)}.`);
+      clearPendingFor([String(student.id)]);
       await refetch();
     } catch (error) {
-      console.error(
-        "Failed to save attendance:",
-        error
-      );
+      console.error("Failed to save attendance:", error);
+      toast.error("Could not save attendance.");
     }
   };
 
-  // =========================================================
-  // SAVE ALL ATTENDANCE
-  // =========================================================
-
-  const saveAllAttendance = async () => {
-    if (!selectedAdmissionId) {
-      alert(
-        "Please select an admission ID first."
-      );
-      return;
-    }
-
-    if (admissionStudents.length === 0) {
-      alert(
-        "No student found for this admission ID."
-      );
-      return;
-    }
+  const saveAll = async () => {
+    if (classStudents.length === 0) return;
 
     try {
-      const promises =
-        admissionStudents.map(
-          (student: any) => {
-            const existing =
-              attendanceMap[
-              String(student.id)
-              ];
+      await Promise.all(
+        classStudents.map((student) =>
+          createStudentAttendance(
+            buildPayload(student, statusFor(student)),
+          ).unwrap(),
+        ),
+      );
 
-            const status =
-              selectedStatus[
-              student.id
-              ] ??
-              existing?.status ??
-              "PRESENT";
-
-
-
-            return createStudentAttendance({
-              studentId:
-                student.id,
-
-              attendanceDate:
-                date,
-
-              status,
-
-              method: "MANUAL",
-            }).unwrap();
-          }
-        );
-
-      await Promise.all(promises);
-
-      setSelectedStatus({});
-
+      toast.success(`Attendance saved for ${classStudents.length} students.`);
+      setPendingStatus({});
       await refetch();
-
-      console.log(
-        "All attendance saved successfully"
-      );
     } catch (error) {
-      console.error(
-        "Failed to save attendance:",
-        error
-      );
+      console.error("Failed to save attendance:", error);
+      toast.error("Could not save all attendance.");
     }
   };
 
-  // =========================================================
-  // ADMISSION ID CHANGE
-  // =========================================================
+  /* ---------- UI ---------- */
 
-  const handleAdmissionIdChange = (
-    admissionId: string
-  ) => {
-    setSelectedAdmissionId(
-      admissionId
-    );
-
-    setSelectedStatus({});
-  };
-
-  // =========================================================
-  // RENDER
-  // =========================================================
+  const hasPendingChanges = Object.keys(pendingStatus).length > 0;
 
   return (
-    <div className="space-y-6 p-6 bg-slate-50">
-
-      {/* =====================================================
-          HEADER
-      ===================================================== */}
-
-      <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
-
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800">
-            Student Attendance
-          </h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Manage daily teacher attendance.
-          </p>
-        </div>
-
-        <button
-          onClick={() => refetch()}
-          disabled={isFetching}
-          className="flex items-center justify-center gap-2 rounded-lg border bg-white px-4 py-2 hover:bg-gray-50 disabled:opacity-50"
-        >
-          <RefreshCw
-            className={`h-4 w-4 ${isFetching
-              ? "animate-spin"
-              : ""
-              }`}
-          />
-
-          Refresh
-        </button>
-
-      </div>
-
-      {/* =====================================================
-              FILTERS + ATTENDANCE SUMMARY
-      ===================================================== */}
-
-      <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">
-
-          {/* DATE FILTER */}
+    <main className="min-h-screen w-full bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-7xl space-y-6">
+        {/* HEADER */}
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <label className="mb-2 block text-sm font-medium text-gray-700">
-              Attendance Date
-            </label>
-
-            <div className="flex items-center gap-2 border border-gray-300 bg-white px-3 transition focus-within:ring-2 focus-within:ring-blue-100">
-              <CalendarDays className="h-4 w-4 shrink-0 text-gray-500" />
-
-              <input
-                type="date"
-                value={date}
-                onChange={(e) => {
-                  setDate(e.target.value);
-                  setSelectedStatus({});
-                }}
-                className="w-full py-2 text-sm outline-none"
-              />
-            </div>
-          </div>
-
-          {/* CLASS FILTER */}
-          <div>
-            <label className="mb-2 block text-sm font-medium text-gray-700">
-              Select Class
-            </label>
-
-            <select
-              value={selectedAdmissionId}
-              onChange={(e) =>
-                handleAdmissionIdChange(e.target.value)
-              }
-              disabled={studentsLoading}
-              className="w-full  border border-gray-300 bg-white px-3 py-2 text-sm outline-none transition focus:ring-2 focus:ring-blue-100 disabled:opacity-50"
-            >
-              <option value="">Select Class</option>
-
-              {admissionIds.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.id}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* PRESENT SUMMARY */}
-          <div className="flex items-center justify-between rounded-lg border border-green-100 bg-green-50 px-4 py-3">
-            <div>
-              <p className="text-sm font-medium text-green-700">
-                Present
-              </p>
-
-              <p className="mt-1 text-2xl font-bold text-green-700">
-                {selectedAdmissionId
-                  ? attendanceSummary.PRESENT
-                  : 0}
-              </p>
-            </div>
-
-            <div className="rounded-full bg-white p-3">
-              <UserCheck className="h-5 w-5 text-green-600" />
-            </div>
-          </div>
-
-          {/* ABSENT SUMMARY */}
-          <div className="flex items-center justify-between rounded-lg border border-red-100 bg-red-50 px-4 py-3">
-            <div>
-              <p className="text-sm font-medium text-red-700">
-                Absent
-              </p>
-
-              <p className="mt-1 text-2xl font-bold text-red-700">
-                {selectedAdmissionId
-                  ? attendanceSummary.ABSENT
-                  : 0}
-              </p>
-            </div>
-
-            <div className="rounded-full bg-white p-3">
-              <Users className="h-5 w-5 text-red-600" />
-            </div>
-          </div>
-
-        </div>
-
-        {/* SELECTED CLASS INFO */}
-        {selectedAdmissionId && (
-          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3 text-sm text-gray-600">
-            <Users className="h-4 w-4 text-blue-500" />
-
-            <span>
-              <strong className="text-gray-800">
-                Class:
-              </strong>{" "}
-              {selectedAdmissionId}
-            </span>
-
-            <span className="text-gray-300">|</span>
-
-            <span>
-              {admissionStudents.length} Students
-            </span>
-          </div>
-        )}
-
-      </div>
-
-
-      {/* =====================================================
-          MANUAL ATTENDANCE
-      ===================================================== */}
-
-      <div className="rounded-xl border bg-white shadow-sm">
-
-        <div className="flex flex-col justify-between gap-3 border-b p-5 md:flex-row md:items-center">
-
-          <div>
-
-            <h2 className="text-lg font-semibold">
-              Manual Attendance
-            </h2>
-
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">
+              Student attendance
+            </h1>
+            <p className="mt-1 text-sm text-slate-500">
+              Record daily attendance by class.
+            </p>
           </div>
 
           <button
-            onClick={
-              saveAllAttendance
-            }
-            disabled={
-              savingAttendance ||
-              studentsLoading ||
-              !selectedAdmissionId ||
-              admissionStudents.length === 0
-            }
-            className="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
+            type="button"
+            onClick={() => refetch()}
+            disabled={isFetching}
+            className={`inline-flex h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
           >
-
-            <Save className="h-4 w-4" />
-
-            {savingAttendance
-              ? "Saving..."
-              : "Save All Attendance"}
-
+            <RefreshCw
+              size={15}
+              aria-hidden="true"
+              className={isFetching ? "animate-spin" : ""}
+            />
+            Refresh
           </button>
+        </header>
 
-        </div>
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          {/* FILTERS */}
+          <div className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 sm:p-6">
+            <div>
+              <label
+                htmlFor="attendance-date"
+                className="mb-1.5 block text-sm font-medium text-slate-700"
+              >
+                Date
+              </label>
+              <input
+                id="attendance-date"
+                type="date"
+                value={date}
+                max={today}
+                onChange={handleDateChange}
+                className={CONTROL_CLASS}
+              />
+            </div>
 
-        <div className="overflow-x-auto">
+            <div>
+              <label
+                htmlFor="attendance-class"
+                className="mb-1.5 block text-sm font-medium text-slate-700"
+              >
+                Class
+              </label>
+              <select
+                id="attendance-class"
+                value={selectedClass}
+                onChange={handleClassChange}
+                disabled={studentsLoading}
+                className={CONTROL_CLASS}
+              >
+                <option value="">Select class</option>
+                {classes.map((item) => (
+                  <option key={item} value={item}>
+                    Class {item}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
 
-          <table className="w-full text-left text-sm">
+          {/* TOOLBAR */}
+          <div className="flex flex-col gap-3 border-t border-slate-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+            <p className="text-sm text-slate-500">
+              {selectedClass && (
+                <>
+                  <span className="font-medium text-slate-900">
+                    {classStudents.length}{" "}
+                    {classStudents.length === 1 ? "student" : "students"}
+                  </span>
+                  <span className="mx-2 text-slate-300">·</span>
+                  <span className="text-emerald-700">
+                    {summary.present} present
+                  </span>
+                  <span className="mx-2 text-slate-300">·</span>
+                  <span className="text-rose-700">{summary.absent} absent</span>
+                  {hasPendingChanges && (
+                    <>
+                      <span className="mx-2 text-slate-300">·</span>
+                      <span className="text-amber-700">Unsaved changes</span>
+                    </>
+                  )}
+                </>
+              )}
+            </p>
 
-            <thead className="border-b bg-gray-50">
+            <button
+              type="button"
+              onClick={saveAll}
+              disabled={
+                saving ||
+                studentsLoading ||
+                !selectedClass ||
+                classStudents.length === 0
+              }
+              className={`inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-medium text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+            >
+              <Save size={16} aria-hidden="true" />
+              {saving ? "Saving…" : "Save all"}
+            </button>
+          </div>
 
-              <tr>
+          {/* TABLE */}
+          <div className="overflow-x-auto border-t border-slate-200">
+            <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+              <caption className="sr-only">
+                Attendance for the selected class and date
+              </caption>
 
-                <th className="px-5 py-4">
-                  #
-                </th>
-
-                <th className="px-5 py-4">
-                  Student
-                </th>
-
-                <th className="px-5 py-4">
-                  Class
-                </th>
-
-                <th className="px-5 py-4">
-                  Roll
-                </th>
-
-                <th className="px-5 py-4">
-                  Current
-                </th>
-
-                <th className="px-5 py-4">
-                  Manual Status
-                </th>
-
-                <th className="px-5 py-4">
-                  Method
-                </th>
-
-                <th className="px-5 py-4">
-                  Action
-                </th>
-
-              </tr>
-
-            </thead>
-
-            <tbody>
-
-              {!selectedAdmissionId ? (
-
-                <tr>
-                  <td
-                    colSpan={8}
-                    className="px-5 py-10 text-center text-gray-500"
+              <thead className="bg-slate-50">
+                <tr className="border-b border-slate-200">
+                  <th
+                    scope="col"
+                    className="w-16 px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500"
                   >
-                    Please select a class for mark attendance.
-                  </td>
-                </tr>
-
-              ) : studentsLoading ? (
-
-                <tr>
-                  <td
-                    colSpan={8}
-                    className="px-5 py-10 text-center"
+                    No.
+                  </th>
+                  <th
+                    scope="col"
+                    className="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500"
                   >
-                    Loading students...
-                  </td>
-                </tr>
-
-              ) : admissionStudents.length ===
-                0 ? (
-
-                <tr>
-                  <td
-                    colSpan={8}
-                    className="px-5 py-10 text-center text-gray-500"
+                    Student
+                  </th>
+                  <th
+                    scope="col"
+                    className="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500"
                   >
-                    No student found for this
-                    Admission ID.
-                  </td>
+                    Saved status
+                  </th>
+                  <th
+                    scope="col"
+                    className="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500"
+                  >
+                    Mark as
+                  </th>
+                  <th scope="col" className="px-5 py-3 text-right">
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
+              </thead>
 
-              ) : (
-
-                admissionStudents.map(
-                  (
-                    student: any,
-                    index: number
-                  ) => {
-
-                    const existing =
-                      attendanceMap[
-                      String(student.id)
-                      ];
-
-                    const status =
-                      selectedStatus[
-                      student.id
-                      ] ??
-                      existing?.status ??
-                      "PRESENT";
+              <tbody className="divide-y divide-slate-100">
+                {!selectedClass ? (
+                  <tr>
+                    <td
+                      colSpan={5}
+                      className="px-6 py-14 text-center text-sm text-slate-500"
+                    >
+                      Select a class to see its students.
+                    </td>
+                  </tr>
+                ) : studentsLoading ? (
+                  <tr>
+                    <td
+                      colSpan={5}
+                      className="px-6 py-14 text-center text-sm text-slate-500"
+                    >
+                      Loading students…
+                    </td>
+                  </tr>
+                ) : classStudents.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={5}
+                      className="px-6 py-14 text-center text-sm text-slate-500"
+                    >
+                      No students in this class.
+                    </td>
+                  </tr>
+                ) : (
+                  classStudents.map((student, index) => {
+                    const saved = attendanceByStudent[String(student.id)];
+                    const roll = getRoll(student);
+                    const name = getStudentName(student);
+                    const isPending = String(student.id) in pendingStatus;
 
                     return (
                       <tr
                         key={student.id}
-                        className="border-b last:border-0"
+                        className="transition-colors duration-150 hover:bg-slate-50"
                       >
-
-                        {/* INDEX */}
-
-                        <td className="px-5 py-4">
-                          {index + 1}
+                        <td className="px-5 py-3.5 tabular-nums text-slate-400">
+                          {String(index + 1).padStart(2, "0")}
                         </td>
 
-                        {/* STUDENT */}
-
-                        <td className="px-5 py-4">
-
-                          <p className="font-medium">
-                            {student.name ??
-                              student.studentName ??
-                              (`${student.firstName ?? ""} ${student.lastName ?? ""}`.trim() ||
-                                "Unknown Student")}
-                          </p>
-
-                        </td>
-
-                        {/* ADMISSION ID */}
-
-                        <td className="px-5 py-4">
-                          {student.admission ??
-                            "-"}
-                        </td>
-
-                        {/* ROLL */}
-
-                        <td className="px-5 py-4">
-                          {student.roll ??
-                            student.rollNumber ??
-                            "-"}
-                        </td>
-
-                        {/* CURRENT */}
-
-                        <td className="px-5 py-4">
-
-                          {existing ? (
-                            <StatusBadge
-                              status={
-                                existing.status
-                              }
-                            />
-                          ) : (
-                            <span className="text-gray-400">
-                              Not marked
-                            </span>
+                        <td className="px-5 py-3.5">
+                          <p className="font-medium text-slate-900">{name}</p>
+                          {roll && (
+                            <p className="text-xs text-slate-500">Roll {roll}</p>
                           )}
-
                         </td>
 
-                        {/* STATUS */}
-
-                        <td className="px-5 py-4">
-
-                          <select
-                            value={status}
-                            onChange={(e) =>
-                              handleStatusChange(
-                                student.id,
-                                e.target
-                                  .value as ManualStatus
-                              )
-                            }
-                            className="rounded-lg border px-3 py-2 outline-none focus:ring-2"
-                          >
-
-                            <option value="PRESENT">
-                              Present
-                            </option>
-
-                            <option value="ABSENT">
-                              Absent
-                            </option>
-
-                          </select>
-
-                        </td>
-
-                        {/* METHOD */}
-
-                        <td className="px-5 py-4">
-
-                          {existing ? (
-                            <MethodBadge
-                              method={
-                                existing.method
-                              }
-                            />
+                        <td className="px-5 py-3.5">
+                          {saved ? (
+                            <div className="space-y-1">
+                              <StatusBadge status={saved.status} />
+                              {saved.method && (
+                                <p className="text-xs text-slate-400">
+                                  {formatMethod(saved.method)}
+                                </p>
+                              )}
+                            </div>
                           ) : (
-                            <MethodBadge
-                              method="MANUAL"
-                            />
+                            <span className="text-slate-400">Not marked</span>
                           )}
-
                         </td>
 
-                        {/* SAVE */}
+                        <td className="px-5 py-3.5">
+                          <div className="flex items-center gap-2">
+                            <select
+                              value={statusFor(student)}
+                              onChange={(e) => {
+                                if (isManualStatus(e.target.value)) {
+                                  handleStatusChange(
+                                    String(student.id),
+                                    e.target.value,
+                                  );
+                                }
+                              }}
+                              aria-label={`Attendance for ${name}`}
+                              className={ROW_SELECT_CLASS}
+                            >
+                              <option value="PRESENT">Present</option>
+                              <option value="ABSENT">Absent</option>
+                            </select>
+                            {isPending && (
+                              <span
+                                className="h-2 w-2 rounded-full bg-amber-500"
+                                title="Unsaved change"
+                                aria-label="Unsaved change"
+                              />
+                            )}
+                          </div>
+                        </td>
 
-                        <td className="px-5 py-4">
-
+                        <td className="px-5 py-3.5 text-right">
                           <button
-                            onClick={() =>
-                              saveAttendance(
-                                student.id
-                              )
-                            }
-                            disabled={
-                              savingAttendance
-                            }
-                            className="flex items-center gap-2 rounded-lg border px-3 py-2 hover:bg-gray-50 disabled:opacity-50"
+                            type="button"
+                            onClick={() => saveOne(student)}
+                            disabled={saving}
+                            className={`inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
                           >
-
-                            <Check className="h-4 w-4" />
-
+                            <Check size={14} aria-hidden="true" />
                             Save
-
                           </button>
-
                         </td>
-
                       </tr>
                     );
-                  }
-                )
-
-              )}
-
-            </tbody>
-
-          </table>
-
-        </div>
-
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
       </div>
-
-
-
-    </div>
-  );
-}
-
-// =========================================================
-// SUMMARY CARD
-// =========================================================
-
-function SummaryCard({
-  title,
-  value,
-  className,
-}: {
-  title: string;
-  value: number;
-  className: string;
-}) {
-  return (
-    <div className="rounded-xl border bg-white p-5 shadow-sm">
-
-      <p className="text-sm text-gray-500">
-        {title}
-      </p>
-
-      <p
-        className={`mt-1 text-2xl font-bold ${className}`}
-      >
-        {value}
-      </p>
-
-    </div>
-  );
-}
-
-// =========================================================
-// STATUS BADGE
-// =========================================================
-
-function StatusBadge({
-  status,
-}: {
-  status: string;
-}) {
-  const classes: Record<
-    string,
-    string
-  > = {
-    PRESENT:
-      "bg-green-100 text-green-700",
-
-    ABSENT:
-      "bg-red-100 text-red-700",
-
-  };
-
-  return (
-    <span
-      className={`rounded-full px-3 py-1 text-xs font-medium ${classes[status] ??
-        "bg-gray-100 text-gray-700"
-        }`}
-    >
-      {status}
-    </span>
-  );
-}
-
-// =========================================================
-// METHOD BADGE
-// =========================================================
-
-function MethodBadge({
-  method,
-}: {
-  method: string;
-}) {
-  const config: Record<
-    string,
-    {
-      label: string;
-      className: string;
-    }
-  > = {
-    MANUAL: {
-      label: "Manual",
-      className:
-        "bg-gray-100 text-gray-700",
-    },
-
-    FACE: {
-      label: "Face",
-      className:
-        "bg-purple-100 text-purple-700",
-    },
-
-    BIOMETRIC: {
-      label: "Biometric",
-      className:
-        "bg-blue-100 text-blue-700",
-    },
-
-    MOBILE: {
-      label: "Mobile",
-      className:
-        "bg-indigo-100 text-indigo-700",
-    },
-
-    WEB: {
-      label: "Web",
-      className:
-        "bg-gray-100 text-gray-700",
-    },
-  };
-
-  const item =
-    config[method] ?? {
-      label: method || "Unknown",
-      className:
-        "bg-gray-100 text-gray-700",
-    };
-
-  return (
-    <span
-      className={`rounded-full px-3 py-1 text-xs font-medium ${item.className}`}
-    >
-      {item.label}
-    </span>
+    </main>
   );
 }

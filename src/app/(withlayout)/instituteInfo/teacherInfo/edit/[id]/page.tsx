@@ -1,319 +1,274 @@
+
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { toast } from "react-toastify";
-import {
-  useTeacherQuery,
-  useUpdateTeacherMutation,
-} from "@/redux/api/teacherApi";
-import { User, ArrowLeft, Save, Loader2 } from "lucide-react";
+import { ChevronDown, Loader2 } from "lucide-react";
+import { useTeacherQuery, useUpdateTeacherMutation } from "@/redux/api/teacherApi";
 
-const EditTeacherPage = ({ params }: any) => {
+// --------------------------------------------------
+// Constants
+// --------------------------------------------------
+
+const TEACHERS_HREF = "/instituteInfo/teacherInfo";
+
+const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
+
+const FOCUS_RING =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2";
+
+const INPUT_CLASS =
+  "h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 transition-colors hover:border-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400";
+
+// --------------------------------------------------
+// Small UI pieces
+// --------------------------------------------------
+
+const Field = ({
+  label,
+  htmlFor,
+  required = false,
+  className = "",
+  children,
+}: {
+  label: string;
+  htmlFor: string;
+  required?: boolean;
+  className?: string;
+  children: ReactNode;
+}) => (
+  <div className={`min-w-0 ${className}`}>
+    <label htmlFor={htmlFor} className="mb-1.5 block text-sm font-medium text-slate-700">
+      {label}
+      {required && (
+        <span className="ml-0.5 text-rose-500" aria-hidden="true">
+          *
+        </span>
+      )}
+    </label>
+    {children}
+  </div>
+);
+
+// --------------------------------------------------
+// Page
+// --------------------------------------------------
+
+const EditTeacherPage = ({ params }: { params: { id: string } }) => {
   const { id } = params;
   const router = useRouter();
 
-  const [formSelectData, setFormSelectData] = useState({
-    bloodGroup: "",
-  });
-
-  // Get teacher information
-  const { data: teacherData, isLoading, isFetching } = useTeacherQuery(id);
-
-  // Update teacher
+  const { data: teacher, isLoading, isFetching, isError } = useTeacherQuery(id);
   const [updateTeacher, { isLoading: isUpdating }] = useUpdateTeacherMutation();
 
-  // Set blood group after teacher data loads
-  useEffect(() => {
-    if (teacherData?.bloodGroup) {
-      setFormSelectData({
-        bloodGroup: teacherData.bloodGroup,
-      });
-    }
-  }, [teacherData]);
+  // null means the user has not changed the blood group, so the saved value is shown.
+  const [bloodGroupChoice, setBloodGroupChoice] = useState<string | null>(null);
 
-  const handleChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const { name, value } = e.target;
+  const bloodGroup = bloodGroupChoice ?? teacher?.bloodGroup ?? "";
 
-    setFormSelectData((prevState) => ({
-      ...prevState,
-      [name]: value,
-    }));
-  };
-
-  const handleUpdate = async (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
     const form = e.currentTarget;
+    const readField = (name: string) =>
+      (form.elements.namedItem(name) as HTMLInputElement | null)?.value.trim() ?? "";
 
-    const getValue = (name: string) =>
-      (form.elements.namedItem(name) as HTMLInputElement)?.value.trim();
-
-    const name = getValue("name");
-    const designation = getValue("designation");
-    const email = getValue("email");
-    const contact = getValue("contact");
-    const address = getValue("address");
-
-    if (!name) {
-      return toast.error("Please write name");
-    }
-
-    if (!designation) {
-      return toast.error("Please write designation");
-    }
-
-    if (!email) {
-      return toast.error("Please write email");
-    }
-
-    if (!contact) {
-      return toast.error("Please write contact");
-    }
-
-    if (!formSelectData.bloodGroup) {
-      return toast.error("Please select blood group");
-    }
-
-    if (!address) {
-      return toast.error("Please write address");
-    }
-
-    const obj = {
-      name,
-      designation,
-      email,
-      contact,
-      address,
-      bloodGroup: formSelectData.bloodGroup,
+    const payload = {
+      name: readField("name"),
+      designation: readField("designation"),
+      email: readField("email"),
+      contact: readField("contact"),
+      address: readField("address"),
+      bloodGroup,
     };
 
+    // Native `required` covers empty fields; this catches whitespace-only input.
+    if (Object.values(payload).some((value) => !value)) {
+      toast.error("Please fill in all required fields.");
+      return;
+    }
+
     try {
-      const res = await updateTeacher({
-        id,
-        data: obj,
-      }).unwrap();
+      const res = await updateTeacher({ id, data: payload }).unwrap();
 
-      if (res.id) {
-        toast.success("Teacher information updated successfully");
-
-        router.push("/instituteInfo/teacherInfo");
+      if (res?.id) {
+        toast.success("Teacher updated.");
+        router.push(TEACHERS_HREF);
       }
-    } catch (err) {
-      console.error(err);
-      toast.error("Teacher information update failed");
+    } catch (error) {
+      console.error("Teacher update failed:", error);
+      toast.error("Could not update the teacher. Please try again.");
     }
   };
 
-  // Common input style
-  const inputClass =
-    "w-full  border border-slate-300 bg-slate-50/70 px-4 py-2 text-sm text-slate-700 outline-none transition-all duration-200 placeholder:text-slate-400 hover:border-slate-300 focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-100";
+  // --------------------------------------------------
+  // States
+  // --------------------------------------------------
 
-  const labelClass = "mb-2 block text-sm font-semibold text-slate-700";
-
-  // Loading UI
   if (isLoading || isFetching) {
     return (
-      <div className="flex min-h-[500px] items-center justify-center">
-        <div className="flex flex-col items-center gap-3">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-sky-50">
-            <Loader2 className="h-7 w-7 animate-spin text-sky-500" />
-          </div>
+      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 bg-slate-50">
+        <Loader2 size={24} className="animate-spin text-blue-600" aria-hidden="true" />
+        <p className="text-sm text-slate-500">Loading teacher…</p>
+      </div>
+    );
+  }
 
-          <p className="text-sm font-medium text-slate-500">
-            Loading teacher information...
+  if (isError || !teacher) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center bg-slate-50 px-4">
+        <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
+          <h2 className="text-base font-semibold text-slate-900">Teacher not found</h2>
+          <p className="mt-1 text-sm text-slate-500">
+            This record may have been removed.
           </p>
+          <button
+            type="button"
+            onClick={() => router.push(TEACHERS_HREF)}
+            className={`mt-5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-blue-700 ${FOCUS_RING}`}
+          >
+            Back to teachers
+          </button>
         </div>
       </div>
     );
   }
 
+  // --------------------------------------------------
+  // Page
+  // --------------------------------------------------
+
   return (
-    <div className=" bg-slate-50/70 px-2 py-5 sm:px-3 lg:px-4">
-      <div className="mx-auto w-full max-w-7xl">
-        {/* ================= HEADER ================= */}
-        <div className="mb-5 flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-sm">
-              <User className="h-5 w-5" />
-            </div>
+    <div className="min-h-screen w-full bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-3xl">
+        <header className="mb-6">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">
+            Edit teacher
+          </h1>
+        </header>
 
-            <div>
-              <h1 className="text-xl font-bold text-slate-800">
-                Update Teacher
-              </h1>
+        <form
+          key={teacher.id ?? id}
+          onSubmit={handleSubmit}
+          className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+        >
+          <div className="grid grid-cols-1 gap-5 p-6 sm:grid-cols-2 sm:p-8">
+            <Field label="Full name" htmlFor="name" required>
+              <input
+                id="name"
+                name="name"
+                type="text"
+                required
+                defaultValue={teacher.name ?? ""}
+                placeholder="e.g. Rahim Uddin"
+                className={INPUT_CLASS}
+              />
+            </Field>
 
-              <p className="text-xs text-slate-500">
-                Update teacher profile information
-              </p>
-            </div>
+            <Field label="Designation" htmlFor="designation" required>
+              <input
+                id="designation"
+                name="designation"
+                type="text"
+                required
+                defaultValue={teacher.designation ?? ""}
+                placeholder="e.g. Senior teacher"
+                className={INPUT_CLASS}
+              />
+            </Field>
+
+            <Field label="Email" htmlFor="email" required>
+              <input
+                id="email"
+                name="email"
+                type="email"
+                required
+                defaultValue={teacher.email ?? ""}
+                placeholder="name@school.edu"
+                className={INPUT_CLASS}
+              />
+            </Field>
+
+            <Field label="Contact number" htmlFor="contact" required>
+              <input
+                id="contact"
+                name="contact"
+                type="tel"
+                required
+                defaultValue={teacher.contact ?? ""}
+                placeholder="01XXXXXXXXX"
+                className={INPUT_CLASS}
+              />
+            </Field>
+
+            <Field label="Blood group" htmlFor="bloodGroup" required>
+              <div className="relative">
+                <select
+                  id="bloodGroup"
+                  name="bloodGroup"
+                  required
+                  value={bloodGroup}
+                  onChange={(e: ChangeEvent<HTMLSelectElement>) =>
+                    setBloodGroupChoice(e.target.value)
+                  }
+                  className={`${INPUT_CLASS} appearance-none pr-9`}
+                >
+                  <option value="">Select blood group</option>
+                  {BLOOD_GROUPS.map((group) => (
+                    <option key={group} value={group}>
+                      {group}
+                    </option>
+                  ))}
+                </select>
+
+                <ChevronDown
+                  size={16}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
+                />
+              </div>
+            </Field>
+
+            <Field label="Address" htmlFor="address" required className="sm:col-span-2">
+              <input
+                id="address"
+                name="address"
+                type="text"
+                required
+                defaultValue={teacher.address ?? ""}
+                placeholder="House, road, area, city"
+                className={INPUT_CLASS}
+              />
+            </Field>
           </div>
 
-          <button
-            type="button"
-            onClick={() => router.push("/instituteInfo/teacherInfo")}
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50">
-            <ArrowLeft className="h-4 w-4" />
-            Back to Teachers
-          </button>
-        </div>
+          <div className="flex flex-col-reverse gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4 sm:flex-row sm:justify-end sm:px-8">
+            <button
+              type="button"
+              onClick={() => router.push(TEACHERS_HREF)}
+              disabled={isUpdating}
+              className={`inline-flex h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-5 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+            >
+              Cancel
+            </button>
 
-        {/* ================= MAIN CARD ================= */}
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          {/* Card Header */}
-          <div className="border-b border-slate-100 bg-gradient-to-r from-sky-50 via-white to-blue-50 px-5 py-4 sm:px-7">
-            <h2 className="text-base font-bold text-slate-800">
-              Teacher Information
-            </h2>
-
-            <p className="mt-1 text-xs text-slate-500">
-              Make changes to the teacher information below.
-            </p>
+            <button
+              type="submit"
+              disabled={isUpdating}
+              className={`inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS_RING}`}
+            >
+              {isUpdating ? (
+                <>
+                  <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                  Saving…
+                </>
+              ) : (
+                "Save changes"
+              )}
+            </button>
           </div>
-
-          <form onSubmit={handleUpdate}>
-            <div className="p-5 sm:p-7">
-              {/* ================= 4 COLUMN GRID ================= */}
-              <div className="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2 xl:grid-cols-4">
-                {/* Name */}
-                <div>
-                  <label htmlFor="name" className={labelClass}>
-                    Full Name
-                  </label>
-
-                  <input
-                    id="name"
-                    type="text"
-                    name="name"
-                    defaultValue={teacherData?.name}
-                    placeholder="Enter full name"
-                    className={inputClass}
-                  />
-                </div>
-
-                {/* Designation */}
-                <div>
-                  <label htmlFor="designation" className={labelClass}>
-                    Designation
-                  </label>
-
-                  <input
-                    id="designation"
-                    type="text"
-                    name="designation"
-                    defaultValue={teacherData?.designation}
-                    placeholder="Enter designation"
-                    className={inputClass}
-                  />
-                </div>
-
-                {/* Email */}
-                <div>
-                  <label htmlFor="email" className={labelClass}>
-                    Email Address
-                  </label>
-
-                  <input
-                    id="email"
-                    type="email"
-                    name="email"
-                    defaultValue={teacherData?.email}
-                    placeholder="Enter email"
-                    className={inputClass}
-                  />
-                </div>
-
-                {/* Contact */}
-                <div>
-                  <label htmlFor="contact" className={labelClass}>
-                    Contact Number
-                  </label>
-
-                  <input
-                    id="contact"
-                    type="text"
-                    name="contact"
-                    defaultValue={teacherData?.contact}
-                    placeholder="Enter contact number"
-                    className={inputClass}
-                  />
-                </div>
-
-                {/* Blood Group */}
-                <div>
-                  <label htmlFor="bloodGroup" className={labelClass}>
-                    Blood Group
-                  </label>
-
-                  <select
-                    id="bloodGroup"
-                    name="bloodGroup"
-                    value={formSelectData.bloodGroup}
-                    onChange={handleChange}
-                    className={`${inputClass} cursor-pointer appearance-none`}>
-                    <option value="">Select blood group</option>
-
-                    <option value="A+">A+</option>
-                    <option value="A-">A-</option>
-                    <option value="B+">B+</option>
-                    <option value="B-">B-</option>
-                    <option value="AB+">AB+</option>
-                    <option value="AB-">AB-</option>
-                    <option value="O+">O+</option>
-                    <option value="O-">O-</option>
-                  </select>
-                </div>
-
-                {/* Address */}
-                <div className="md:col-span-2 xl:col-span-3">
-                  <label htmlFor="address" className={labelClass}>
-                    Address
-                  </label>
-
-                  <input
-                    id="address"
-                    type="text"
-                    name="address"
-                    defaultValue={teacherData?.address}
-                    placeholder="Enter teacher address"
-                    className={inputClass}
-                  />
-                </div>
-              </div>
-
-              {/* Divider */}
-              <div className="my-7 h-px bg-slate-100" />
-
-              {/* ================= ACTIONS ================= */}
-              <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-                <button
-                  type="button"
-                  onClick={() => router.push("/instituteInfo/teacherInfo")}
-                  disabled={isUpdating}
-                  className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-6 py-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">
-                  Cancel
-                </button>
-
-                <button
-                  type="submit"
-                  disabled={isUpdating}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 px-8 py-3 text-sm font-semibold text-white shadow-lg shadow-sky-200 transition-all duration-200 hover:-translate-y-0.5 hover:from-sky-600 hover:to-blue-700 hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0">
-                  {isUpdating ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Updating...
-                    </>
-                  ) : (
-                    <>
-                      <Save className="h-4 w-4" />
-                      Update Teacher
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-          </form>
-        </div>
+        </form>
       </div>
     </div>
   );

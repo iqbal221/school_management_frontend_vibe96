@@ -1,9 +1,59 @@
+
 "use client";
 
 import Image from "next/image";
 import React from "react";
 
-const StudentInformation = ({ componentRef, studentInfo }: any) => {
+interface Student {
+  id?: string;
+  name?: string;
+  image?: string[];
+  admission?: string;
+  roll?: string | number;
+  studentIdNumber?: string;
+  fatherName?: string;
+  motherName?: string;
+  email?: string;
+  contact?: string;
+  emergencyContactNo?: string;
+  bloodGroup?: string;
+  dateOfBirth?: string;
+  religious?: string;
+  gender?: string;
+  address?: string;
+  [key: string]: any;
+}
+
+interface StudentInformationProps {
+  componentRef: React.RefObject<HTMLDivElement>;
+  studentInfo: Student[];
+}
+
+interface InfoItemProps {
+  label: string;
+  value?: string | number | null;
+}
+
+const InfoItem = ({ label, value }: InfoItemProps) => {
+  return (
+    <div className="rounded-xl border border-slate-100 bg-slate-50/60 px-4 py-3.5 transition hover:border-sky-100 hover:bg-sky-50/30 print:rounded-md print:border-slate-200 print:bg-slate-50 print:px-2.5 print:py-2">
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 print:text-[8px] print:tracking-normal">
+        {label}
+      </p>
+
+      <p className="mt-1.5 break-words text-sm font-medium text-slate-700 print:mt-0.5 print:text-[10px] print:leading-tight">
+        {value !== undefined && value !== null && value !== ""
+          ? value
+          : "—"}
+      </p>
+    </div>
+  );
+};
+
+const StudentInformation = ({
+  componentRef,
+  studentInfo,
+}: StudentInformationProps) => {
   if (!studentInfo || studentInfo.length === 0) {
     return (
       <div className="rounded-2xl border border-slate-200 bg-white px-5 py-16 shadow-sm sm:py-20">
@@ -15,7 +65,9 @@ const StudentInformation = ({ componentRef, studentInfo }: any) => {
               viewBox="0 0 24 24"
               strokeWidth={1.5}
               stroke="currentColor"
-              className="h-10 w-10 text-sky-400">
+              className="h-10 w-10 text-sky-400"
+              aria-hidden="true"
+            >
               <path
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -23,11 +75,9 @@ const StudentInformation = ({ componentRef, studentInfo }: any) => {
               />
             </svg>
           </div>
-
           <h2 className="text-lg font-bold text-slate-700">
             No Student Selected
           </h2>
-
           <p className="mt-2 text-sm leading-6 text-slate-400">
             Select a student name, class, and roll number above to view the
             complete student information.
@@ -39,172 +89,55 @@ const StudentInformation = ({ componentRef, studentInfo }: any) => {
 
   return (
     <>
-      <div ref={componentRef} className="space-y-5 print:space-y-0">
-        {studentInfo.map((student: any, index: number) => (
+      <div
+        ref={componentRef}
+        className="space-y-5 print:space-y-0"
+      >
+        {studentInfo.map((student, index) => (
           <div
-            key={student?.id || index}
-            className="
-              student-print-card
-              overflow-hidden
-              rounded-2xl
-              border
-              border-slate-200
-              bg-white
-              shadow-sm
-              print:rounded-none
-              print:border
-              print:border-slate-300
-              print:shadow-none
-              print:overflow-visible
-              print:bg-white
-            ">
-            {/* ================= PROFILE HEADER ================= */}
-            <div
-              className="
-                border-b
-                border-slate-200
-                bg-gradient-to-r
-                from-sky-50
-                via-white
-                to-blue-50
-                px-5
-                py-4
-                sm:px-8
-
-                print:bg-white
-                print:px-4
-                print:py-3
-              ">
-              <div
-                className="
-                  flex
-                  flex-col
-                  gap-6
-                  md:flex-row
-                  md:items-center
-
-                  print:flex-row
-                  print:items-center
-                  print:gap-4
-                ">
+            key={student.id || index}
+            className="student-print-card overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm print:overflow-visible print:rounded-none print:border print:border-slate-300 print:bg-white print:shadow-none"
+          >
+            {/* PROFILE HEADER */}
+            <div className="border-b border-slate-200 bg-gradient-to-r from-sky-50 via-white to-blue-50 px-5 py-4 sm:px-8 print:bg-white print:px-4 print:py-3">
+              <div className="flex flex-col gap-6 md:flex-row md:items-center print:flex-row print:items-center print:gap-4">
                 {/* Profile Image */}
                 <div className="shrink-0">
-                  {student?.image?.[0] ? (
-                    <div
-                      className="
-                        overflow-hidden
-                        rounded-2xl
-                        border-4
-                        border-white
-                        bg-white
-                        shadow-md
-
-                        print:rounded-lg
-                        print:border-2
-                        print:shadow-none
-                      ">
+                  {student.image?.[0] ? (
+                    <div className="overflow-hidden rounded-2xl border-4 border-white bg-white shadow-md print:rounded-lg print:border-2 print:shadow-none">
                       <Image
                         width={140}
                         height={160}
                         src={student.image[0]}
-                        alt={`${student?.name || "Student"} profile`}
-                        className="
-                          h-36
-                          w-32
-                          object-cover
-                          sm:h-40
-                          sm:w-36
-
-                          print:h-24
-                          print:w-20
-                        "
+                        alt={`${student.name || "Student"} profile`}
+                        className="h-36 w-32 object-cover sm:h-40 sm:w-36 print:h-24 print:w-20"
                       />
                     </div>
                   ) : (
-                    <div
-                      className="
-                        flex
-                        h-36
-                        w-32
-                        items-center
-                        justify-center
-                        rounded-2xl
-                        border-2
-                        border-dashed
-                        border-sky-200
-                        bg-white
-                        text-center
-                        text-xs
-                        font-medium
-                        text-slate-400
-                        sm:h-40
-                        sm:w-36
-
-                        print:h-24
-                        print:w-20
-                        print:rounded-lg
-                      ">
-                      No Profile
-                      <br />
-                      Image
+                    <div className="flex h-36 w-32 flex-col items-center justify-center rounded-2xl border-2 border-dashed border-sky-200 bg-white text-center text-xs font-medium text-slate-400 sm:h-40 sm:w-36 print:h-24 print:w-20 print:rounded-lg">
+                      <span>No Profile</span>
+                      <span>Image</span>
                     </div>
                   )}
                 </div>
 
-                {/* Main Student Info */}
-                <div className="flex-1">
-                  <div
-                    className="
-                      mb-3
-                      inline-flex
-                      rounded-full
-                      bg-sky-100
-                      px-3
-                      py-1
-                      text-xs
-                      font-semibold
-                      text-sky-700
-
-                      print:mb-1
-                      print:bg-slate-100
-                      print:px-2
-                      print:py-0.5
-                      print:text-[9px]
-                    ">
+                {/* Main Student Information */}
+                <div className="min-w-0 flex-1">
+                  <div className="mb-3 inline-flex rounded-full bg-sky-100 px-3 py-1 text-xs font-semibold text-sky-700 print:mb-1 print:bg-slate-100 print:px-2 print:py-0.5 print:text-[9px]">
                     Student Profile
                   </div>
 
-                  <h2
-                    className="
-                      text-2xl
-                      font-bold
-                      text-slate-800
-                      sm:text-3xl
-
-                      print:text-xl
-                    ">
-                    {student?.name}
+                  <h2 className="break-words text-2xl font-bold text-slate-800 sm:text-3xl print:text-xl">
+                    {student.name || "—"}
                   </h2>
 
-                  <div
-                    className="
-                      mt-4
-                      grid
-                      grid-cols-2
-                      gap-4
-                      sm:grid-cols-3
-
-                      print:mt-2
-                      print:grid-cols-3
-                      print:gap-3
-                    ">
+                  <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 print:mt-2 print:grid-cols-3 print:gap-3">
                     <div>
                       <p className="text-xs font-medium text-slate-400 print:text-[9px]">
                         Class
                       </p>
-
                       <p className="mt-1 text-sm font-semibold text-slate-700 print:mt-0.5 print:text-xs">
-                        {student?.admission || "—"}
+                        {student.admission || "—"}
                       </p>
                     </div>
 
@@ -212,9 +145,8 @@ const StudentInformation = ({ componentRef, studentInfo }: any) => {
                       <p className="text-xs font-medium text-slate-400 print:text-[9px]">
                         Roll Number
                       </p>
-
                       <p className="mt-1 text-sm font-semibold text-slate-700 print:mt-0.5 print:text-xs">
-                        {student?.roll || "—"}
+                        {student.roll ?? "—"}
                       </p>
                     </div>
 
@@ -222,9 +154,8 @@ const StudentInformation = ({ componentRef, studentInfo }: any) => {
                       <p className="text-xs font-medium text-slate-400 print:text-[9px]">
                         Student ID
                       </p>
-
                       <p className="mt-1 text-sm font-semibold text-slate-700 print:mt-0.5 print:text-xs">
-                        {student?.studentIdNumber || "—"}
+                        {student.studentIdNumber || "—"}
                       </p>
                     </div>
                   </div>
@@ -232,25 +163,9 @@ const StudentInformation = ({ componentRef, studentInfo }: any) => {
               </div>
             </div>
 
-            {/* ================= INFORMATION ================= */}
-            <div
-              className="
-                p-5
-                sm:p-8
-
-                print:p-4
-              ">
-              {/* Section Header */}
-              <div
-                className="
-                  mb-5
-                  flex
-                  items-center
-                  gap-3
-
-                  print:mb-3
-                  print:gap-2
-                ">
+            {/* PERSONAL INFORMATION */}
+            <div className="p-5 sm:p-8 print:p-4">
+              <div className="mb-5 flex items-center gap-3 print:mb-3 print:gap-2">
                 <div className="h-1 w-8 rounded-full bg-sky-500 print:h-0.5 print:w-5" />
 
                 <div>
@@ -264,89 +179,41 @@ const StudentInformation = ({ componentRef, studentInfo }: any) => {
                 </div>
               </div>
 
-              {/* ================= INFORMATION GRID ================= */}
-              <div
-                className="
-                  grid
-                  grid-cols-1
-                  gap-4
-                  sm:grid-cols-2
-                  lg:grid-cols-3
-
-                  print:grid-cols-3
-                  print:gap-2
-                ">
-                <InfoItem label="Full Name" value={student?.name} />
-
-                <InfoItem label="Father Name" value={student?.fatherName} />
-
-                <InfoItem label="Mother Name" value={student?.motherName} />
-
-                <InfoItem label="Email Address" value={student?.email} />
-
-                <InfoItem label="Contact Number" value={student?.contact} />
+              {/* INFORMATION GRID */}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 print:grid-cols-3 print:gap-2">
+                <InfoItem label="Full Name" value={student.name} />
+                <InfoItem label="Father Name" value={student.fatherName} />
+                <InfoItem label="Mother Name" value={student.motherName} />
+                <InfoItem label="Email Address" value={student.email} />
+                <InfoItem label="Contact Number" value={student.contact} />
 
                 <InfoItem
                   label="Emergency Contact"
-                  value={student?.emergencyContactNo}
+                  value={student.emergencyContactNo}
                 />
 
-                <InfoItem label="Blood Group" value={student?.bloodGroup} />
+                <InfoItem label="Blood Group" value={student.bloodGroup} />
+                <InfoItem label="Date of Birth" value={student.dateOfBirth} />
+                <InfoItem label="Religion" value={student.religious} />
+                <InfoItem label="Gender" value={student.gender} />
+                <InfoItem label="Class" value={student.admission} />
+                <InfoItem label="Roll Number" value={student.roll} />
 
-                <InfoItem label="Date of Birth" value={student?.dateOfBirth} />
-
-                <InfoItem label="Religion" value={student?.religious} />
-
-                <InfoItem label="Gender" value={student?.gender} />
-
-                <InfoItem label="Class" value={student?.admission} />
-
-                <InfoItem label="Roll Number" value={student?.roll} />
-
-                {/* Address */}
                 <div className="sm:col-span-2 lg:col-span-3 print:col-span-3">
-                  <InfoItem label="Address" value={student?.address} />
+                  <InfoItem label="Address" value={student.address} />
                 </div>
               </div>
 
-              {/* ================= BOTTOM SUMMARY ================= */}
-              <div
-                className="
-                  mt-7
-                  rounded-xl
-                  border
-                  border-sky-100
-                  bg-sky-50/60
-                  px-4
-                  py-4
-
-                  print:mt-3
-                  print:rounded-lg
-                  print:border-slate-200
-                  print:bg-slate-50
-                  print:px-3
-                  print:py-2
-                ">
-                <div
-                  className="
-                    flex
-                    flex-col
-                    gap-3
-                    sm:flex-row
-                    sm:items-center
-                    sm:justify-between
-
-                    print:flex-row
-                    print:items-center
-                    print:justify-between
-                  ">
+              {/* BOTTOM SUMMARY */}
+              <div className="mt-7 rounded-xl border border-sky-100 bg-sky-50/60 px-4 py-4 print:mt-3 print:rounded-lg print:border-slate-200 print:bg-slate-50 print:px-3 print:py-2">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between print:flex-row print:items-center print:justify-between">
                   <div>
                     <p className="text-xs font-medium text-sky-600 print:text-[9px]">
                       Student Record
                     </p>
 
                     <p className="mt-1 text-sm font-semibold text-slate-700 print:mt-0.5 print:text-xs">
-                      {student?.name}
+                      {student.name || "—"}
                     </p>
                   </div>
 
@@ -356,7 +223,7 @@ const StudentInformation = ({ componentRef, studentInfo }: any) => {
                     </p>
 
                     <p className="mt-1 text-sm font-semibold text-slate-700 print:mt-0.5 print:text-xs">
-                      {student?.admission || "—"} / {student?.roll || "—"}
+                      {student.admission || "—"} / {student.roll ?? "—"}
                     </p>
                   </div>
                 </div>
@@ -366,7 +233,7 @@ const StudentInformation = ({ componentRef, studentInfo }: any) => {
         ))}
       </div>
 
-      {/* ================= PRINT CSS ================= */}
+      {/* PRINT CSS */}
       <style jsx global>{`
         @media print {
           @page {
@@ -389,26 +256,19 @@ const StudentInformation = ({ componentRef, studentInfo }: any) => {
           .student-print-card {
             width: 100% !important;
             max-width: 100% !important;
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
           }
 
-          /* Force exactly 3 columns while printing */
           .student-print-card .grid {
             grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
           }
 
-          /* Keep every information box together */
           .student-print-card .grid > div {
             break-inside: avoid !important;
             page-break-inside: avoid !important;
           }
 
-          /* Keep complete student card on one page */
-          .student-print-card {
-            break-inside: avoid !important;
-            page-break-inside: avoid !important;
-          }
-
-          /* Remove browser link decoration */
           a {
             color: inherit !important;
             text-decoration: none !important;
@@ -416,68 +276,6 @@ const StudentInformation = ({ componentRef, studentInfo }: any) => {
         }
       `}</style>
     </>
-  );
-};
-
-/* =========================================================
-   INFORMATION ITEM
-========================================================= */
-
-interface InfoItemProps {
-  label: string;
-  value?: any;
-}
-
-const InfoItem = ({ label, value }: InfoItemProps) => {
-  return (
-    <div
-      className="
-        rounded-xl
-        border
-        border-slate-100
-        bg-slate-50/60
-        px-4
-        py-3.5
-        transition
-
-        hover:border-sky-100
-        hover:bg-sky-50/30
-
-        print:rounded-md
-        print:border-slate-200
-        print:bg-slate-50
-        print:px-2.5
-        print:py-2
-      ">
-      <p
-        className="
-          text-xs
-          font-semibold
-          uppercase
-          tracking-wide
-          text-slate-400
-
-          print:text-[8px]
-          print:tracking-normal
-        ">
-        {label}
-      </p>
-
-      <p
-        className="
-          mt-1.5
-          break-words
-          text-sm
-          font-medium
-          text-slate-700
-
-          print:mt-0.5
-          print:text-[10px]
-          print:leading-tight
-        ">
-        {value || "—"}
-      </p>
-    </div>
   );
 };
 

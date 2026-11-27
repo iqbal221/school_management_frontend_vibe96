@@ -3,409 +3,667 @@
 import Loader from "@/components/Loader";
 import PrintButton from "@/components/PrintButton";
 import { useUsersQuery } from "@/redux/api/userApi";
-import Image from "next/image";
-import Link from "next/link";
-import React, { useMemo, useRef } from "react";
-import { useReactToPrint } from "react-to-print";
+import { IUser } from "@/types/common";
 import {
-  UserRound,
+  BriefcaseBusiness,
+  CalendarDays,
+  Check,
+  Church,
+  CircleUserRound,
+  Copy,
+  Droplets,
+  IdCard,
   Mail,
+  MapPin,
+  Pencil,
   Phone,
   PhoneCall,
-  Droplets,
-  CalendarDays,
-  VenusAndMars,
-  Church,
-  MapPin,
-  BriefcaseBusiness,
   ShieldCheck,
-  Pencil,
-  BadgeCheck,
-  UserCog,
-  CircleUserRound,
+  UserRound,
+  VenusAndMars,
 } from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
+import React, { useMemo, useRef, useState } from "react";
+import { useReactToPrint } from "react-to-print";
+import { toast } from "react-toastify";
+
+/* =========================================================
+   HELPERS
+========================================================= */
+
+const hasValue = (value: unknown) =>
+  value !== null && value !== undefined && String(value).trim() !== "";
+
+const toTitle = (value?: string | null) =>
+  hasValue(value)
+    ? String(value)
+        .replace(/_/g, " ")
+        .replace(/\b\w/g, (c) => c.toUpperCase())
+    : "";
+
+// Date-only strings are parsed as local time so the day never shifts.
+const formatDate = (value?: string | null) => {
+  if (!hasValue(value)) return "";
+  const raw = String(value);
+  const isoDay = /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.slice(0, 10) : null;
+  const date = new Date(isoDay ? `${isoDay}T00:00:00` : raw);
+  if (Number.isNaN(date.getTime())) return raw;
+
+  return date.toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
+
+const printStyle = `
+  @page {
+    size: A4 portrait;
+    margin: 14mm;
+  }
+
+  @media print {
+    html,
+    body {
+      margin: 0 !important;
+      padding: 0 !important;
+      background: #ffffff !important;
+    }
+
+    body {
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    }
+
+    a {
+      color: inherit !important;
+      text-decoration: none !important;
+    }
+
+    .print-hide {
+      display: none !important;
+    }
+
+    .print-header {
+      display: flex !important;
+      align-items: flex-end !important;
+      justify-content: space-between !important;
+      padding-bottom: 10px !important;
+      margin-bottom: 18px !important;
+      border-bottom: 2px solid #0f172a !important;
+    }
+
+    .print-stack {
+      display: block !important;
+    }
+
+    .print-stack > * {
+      margin-bottom: 12px !important;
+    }
+
+    .print-hero,
+    .print-card {
+      border: 1px solid #cbd5e1 !important;
+      border-radius: 6px !important;
+      box-shadow: none !important;
+      padding: 14px 16px !important;
+    }
+
+    .print-photo {
+      width: 88px !important;
+      height: 88px !important;
+      border: 1px solid #cbd5e1 !important;
+      border-radius: 8px !important;
+    }
+
+    .print-name {
+      font-size: 20px !important;
+      color: #0f172a !important;
+    }
+
+    .print-sub {
+      font-size: 13px !important;
+      color: #334155 !important;
+    }
+
+    .print-chip {
+      background: transparent !important;
+      color: #0f172a !important;
+      border: 1px solid #94a3b8 !important;
+    }
+
+    .print-section-title {
+      font-size: 10px !important;
+      font-weight: 700 !important;
+      text-transform: uppercase !important;
+      letter-spacing: 0.08em !important;
+      color: #475569 !important;
+      border-bottom: 1px solid #cbd5e1 !important;
+      padding-bottom: 6px !important;
+      margin-bottom: 10px !important;
+    }
+
+    .print-grid {
+      display: grid !important;
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      gap: 12px 24px !important;
+    }
+
+    .print-span-2 {
+      grid-column: span 2 / span 2 !important;
+    }
+
+    .print-label {
+      font-size: 10px !important;
+      text-transform: uppercase !important;
+      letter-spacing: 0.06em !important;
+      color: #475569 !important;
+    }
+
+    .print-value {
+      font-size: 12px !important;
+      color: #0f172a !important;
+    }
+
+    .print-no-break {
+      break-inside: avoid !important;
+      page-break-inside: avoid !important;
+    }
+  }
+`;
+
+/* =========================================================
+   SMALL COMPONENTS
+========================================================= */
+
+const Ring = ({ percent }: { percent: number }) => {
+  const radius = 26;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference - (percent / 100) * circumference;
+
+  return (
+    <div className="print-hide relative h-16 w-16 shrink-0">
+      <svg viewBox="0 0 64 64" className="h-16 w-16 -rotate-90">
+        <circle
+          cx="32"
+          cy="32"
+          r={radius}
+          fill="none"
+          stroke="#e2e8f0"
+          strokeWidth="6"
+        />
+        <circle
+          cx="32"
+          cy="32"
+          r={radius}
+          fill="none"
+          stroke={percent === 100 ? "#059669" : "#2563eb"}
+          strokeWidth="6"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+        />
+      </svg>
+      <span className="absolute inset-0 flex items-center justify-center text-xs font-semibold text-slate-800">
+        {percent}%
+      </span>
+    </div>
+  );
+};
+
+const CopyButton = ({ value }: { value: string }) => {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      toast.error("Could not copy to clipboard.");
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={handleCopy}
+      aria-label="Copy user ID"
+      className="print-hide inline-flex h-6 w-6 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-200 hover:text-slate-700"
+    >
+      {copied ? (
+        <Check size={13} className="text-emerald-600" />
+      ) : (
+        <Copy size={13} />
+      )}
+    </button>
+  );
+};
+
+const QuickAction = ({
+  href,
+  label,
+  icon,
+}: {
+  href: string;
+  label: string;
+  icon: React.ReactNode;
+}) => (
+  <a
+    href={href}
+    aria-label={label}
+    title={label}
+    className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
+  >
+    {icon}
+  </a>
+);
+
+const InfoCard = ({
+  title,
+  icon,
+  className = "",
+  children,
+}: {
+  title: string;
+  icon: React.ReactNode;
+  className?: string;
+  children: React.ReactNode;
+}) => (
+  <section
+    className={`print-card print-no-break rounded-2xl border border-slate-200 bg-white p-6 shadow-sm ${className}`}
+  >
+    <header className="print-section-title mb-5 flex items-center gap-2.5">
+      <span className="print-hide flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
+        {icon}
+      </span>
+      <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
+    </header>
+    <div className="print-grid grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2">
+      {children}
+    </div>
+  </section>
+);
+
+const InfoRow = ({
+  icon,
+  label,
+  value,
+  href,
+  span = "",
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value?: string | null;
+  href?: string;
+  span?: string;
+}) => {
+  const filled = hasValue(value);
+  const text = filled ? String(value) : "Not provided";
+
+  return (
+    <div className={`flex items-start gap-3 ${span}`}>
+      <span className="print-hide mt-0.5 shrink-0 text-slate-400">{icon}</span>
+      <div className="min-w-0">
+        <p className="print-label text-xs font-medium text-slate-500">
+          {label}
+        </p>
+        {filled && href ? (
+          <a
+            href={href}
+            className="print-value mt-0.5 block break-all text-sm font-medium text-slate-900 transition hover:text-blue-600"
+          >
+            {text}
+          </a>
+        ) : (
+          <p
+            className={`print-value mt-0.5 break-words text-sm font-medium ${
+              filled ? "text-slate-900" : "text-slate-400 italic"
+            }`}
+          >
+            {text}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+};
+
+/* =========================================================
+   PAGE
+========================================================= */
 
 const AdminProfilePage = () => {
-  const componentRef = useRef<HTMLDivElement | null>(null);
+  const printRef = useRef<HTMLDivElement>(null);
+  const [selectedId, setSelectedId] = useState("");
 
-  const query = {
+  const query: Record<string, any> = {
     limit: 10,
     page: 1,
     sortBy: "",
     sortOrder: "",
   };
 
-  const { data, isLoading } = useUsersQuery(query);
+  const { data, isLoading, isError } = useUsersQuery(query);
 
-  const adminData = useMemo(() => {
-    return data?.Users?.filter((item: any) => item?.role === "admin") || [];
-  }, [data]);
-
-  const handlePrint = useReactToPrint({
-    contentRef: componentRef,
-  });
-
-  const formatValue = (value: any) => {
-    if (value === null || value === undefined || String(value).trim() === "") {
-      return "Not provided";
-    }
-
-    return String(value)
-      .replace(/_/g, " ")
-      .replace(/\b\w/g, (char) => char.toUpperCase());
-  };
-
-  const InfoItem = ({
-    icon: Icon,
-    label,
-    value,
-    iconClass = "bg-blue-50 text-blue-600",
-    valueClass = "text-slate-700",
-  }: {
-    icon: any;
-    label: string;
-    value: any;
-    iconClass?: string;
-    valueClass?: string;
-  }) => (
-    <div className="group flex gap-3 rounded-2xl border border-slate-200 bg-white p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md">
-      <div
-        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${iconClass}`}>
-        <Icon size={18} />
-      </div>
-
-      <div className="min-w-0 flex-1">
-        <p className="text-xs font-medium text-slate-400">{label}</p>
-
-        <p className={`mt-1 break-words text-sm font-semibold ${valueClass}`}>
-          {formatValue(value)}
-        </p>
-      </div>
-    </div>
+  const admins = useMemo<IUser[]>(
+    () => data?.Users?.filter((u: IUser) => u?.role === "admin") ?? [],
+    [data],
   );
 
+  const admin = admins.find((a) => a.id === selectedId) ?? admins[0];
+
+  const handlePrint = useReactToPrint({
+    contentRef: printRef,
+    documentTitle: `${admin?.name || "Admin"} - Profile`,
+    pageStyle: printStyle,
+    onPrintError: (errorLocation, error) => {
+      console.error("Print error:", errorLocation, error);
+    },
+  });
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-[70vh] items-center justify-center">
+        <Loader />
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="flex min-h-[70vh] items-center justify-center px-4">
+        <div className="w-full max-w-md rounded-2xl border border-rose-200 bg-white p-8 text-center shadow-sm">
+          <h2 className="text-base font-semibold text-slate-900">
+            Unable to load profile
+          </h2>
+          <p className="mt-1.5 text-sm text-slate-500">
+            Something went wrong while loading the administrator information.
+            Please try again later.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!admin) {
+    return (
+      <main className="min-h-screen bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-5xl rounded-2xl border border-slate-200 bg-white px-6 py-16 text-center shadow-sm">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-slate-100 text-slate-400">
+            <CircleUserRound size={24} />
+          </div>
+          <h2 className="mt-4 text-base font-semibold text-slate-900">
+            No administrator found
+          </h2>
+          <p className="mx-auto mt-1 max-w-sm text-sm text-slate-500">
+            Create an administrator account to view the profile.
+          </p>
+        </div>
+      </main>
+    );
+  }
+
+  // Completeness: every detail an admin profile should have.
+  const checks: [string, unknown][] = [
+    ["Full name", admin.name],
+    ["Designation", admin.designation],
+    ["User ID", admin.userId],
+    ["Email", admin.email],
+    ["Contact number", admin.contactNo],
+    ["Emergency contact", admin.emergencyContactNo],
+    ["Address", admin.address],
+    ["Date of birth", admin.dateOfBirth],
+    ["Gender", admin.gender],
+    ["Blood group", admin.bloodGroup],
+    ["Religion", admin.religious],
+    ["Profile photo", admin.profileImage?.[0]],
+  ];
+  const missing = checks.filter(([, v]) => !hasValue(v)).map(([l]) => l);
+  const recorded = checks.length - missing.length;
+  const percent = Math.round((recorded / checks.length) * 100);
+
+  const photo = admin.profileImage?.[0];
+  const generatedOn = new Date().toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+
   return (
-    <main className="min-h-screen bg-slate-100 px-3 py-5 sm:px-5 lg:px-8">
-      <div className="mx-auto max-w-7xl">
-        {/* =====================================================
-            UPPER HEADER
-        ====================================================== */}
+    <main className="min-h-screen bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-5xl space-y-6">
+        {/* PAGE HEADER (screen only) */}
+        <header className="print-hide flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+              Admin Profile
+            </h1>
+            <p className="mt-0.5 text-sm text-slate-500">
+              {admins.length > 1
+                ? `${admins.length} administrator accounts`
+                : "Account, contact and personal details"}
+            </p>
+          </div>
 
-        <section className="mb-6 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-          {/* TOP HEADER */}
+          <div className="flex items-center gap-3">
+            <PrintButton handlePrint={handlePrint} />
+            <Link
+              href={`/profile/admin/edit/${admin.id}`}
+              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
+            >
+              <Pencil size={16} />
+              Edit profile
+            </Link>
+          </div>
+        </header>
 
-          <div className="relative overflow-hidden border-b border-slate-100 px-5 py-7 sm:px-8">
-            {/* Decorative background */}
+        {/* ADMIN SWITCHER (only when there are several) */}
+        {admins.length > 1 && (
+          <div
+            role="tablist"
+            aria-label="Administrators"
+            className="print-hide flex flex-wrap gap-2"
+          >
+            {admins.map((a) => {
+              const active = a.id === admin.id;
+              return (
+                <button
+                  key={a.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setSelectedId(a.id)}
+                  className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${
+                    active
+                      ? "bg-slate-900 text-white shadow-sm"
+                      : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100"
+                  }`}
+                >
+                  {a.name || "Administrator"}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
-            <div className="pointer-events-none absolute right-0 top-0 h-40 w-40 rounded-full bg-blue-50 blur-2xl" />
+        {/* PRINTABLE AREA */}
+        <div ref={printRef} className="space-y-6">
+          {/* Print-only header */}
+          <div className="print-header hidden">
+            <h1 style={{ fontSize: 18, fontWeight: 700, color: "#0f172a" }}>
+              Admin Profile
+            </h1>
+            <p style={{ fontSize: 11, color: "#475569" }}>
+              Generated {generatedOn}
+            </p>
+          </div>
 
-            <div className="pointer-events-none absolute bottom-0 right-32 h-24 w-24 rounded-full bg-indigo-50 blur-2xl" />
+          {/* HERO */}
+          <section className="print-hero rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
+              <div className="print-photo flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-slate-100 ring-1 ring-slate-200">
+                {photo ? (
+                  <Image
+                    width={96}
+                    height={96}
+                    loading="eager"
+                    src={photo}
+                    alt={"Administrator"}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <UserRound size={36} className="text-slate-300" />
+                )}
+              </div>
 
-            <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-              {/* TITLE */}
+              <div className="min-w-0 flex-1">
+                <h2 className="print-name break-words text-xl font-semibold tracking-tight text-slate-900">
+                  {admin.name || "Administrator"}
+                </h2>
 
-              <div className="flex items-center gap-4">
-                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-lg shadow-blue-200">
-                  <UserCog size={27} />
+                <p className="print-sub mt-0.5 flex items-center gap-1.5 text-sm text-slate-500">
+                  <BriefcaseBusiness size={14} className="print-hide" />
+                  {admin.designation || "Administrator"}
+                </p>
+
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <span className="print-chip inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200">
+                    <ShieldCheck size={13} className="print-hide" />
+                    {toTitle(admin.role) || "Admin"}
+                  </span>
+
+                  {hasValue(admin.userId) && (
+                    <span className="print-chip inline-flex items-center gap-1.5 rounded-full bg-slate-100 py-1 pl-2.5 pr-1 font-mono text-xs text-slate-600 ring-1 ring-inset ring-slate-200">
+                      <IdCard size={13} className="print-hide" />
+                      {admin.userId}
+                      <CopyButton value={String(admin.userId)} />
+                    </span>
+                  )}
                 </div>
+              </div>
 
+              {/* QUICK ACTIONS (screen only) */}
+              <div className="print-hide flex gap-2">
+                {hasValue(admin.email) && (
+                  <QuickAction
+                    href={`mailto:${admin.email}`}
+                    label="Send email"
+                    icon={<Mail size={17} />}
+                  />
+                )}
+                {hasValue(admin.contactNo) && (
+                  <QuickAction
+                    href={`tel:${String(admin.contactNo).replace(/[^\d+]/g, "")}`}
+                    label="Call"
+                    icon={<Phone size={17} />}
+                  />
+                )}
+              </div>
+            </div>
+
+            {/* COMPLETENESS (screen only) */}
+            <div className="print-hide mt-6 flex flex-col gap-4 border-t border-slate-100 pt-5 sm:flex-row sm:items-center">
+              <div className="flex items-center gap-4">
+                <Ring percent={percent} />
                 <div>
-                  <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-                    Admin Profile
-                  </h1>
-
-                  <p className="mt-1 text-sm text-slate-500">
-                    Manage and view administrator information.
+                  <p className="text-sm font-semibold text-slate-900">
+                    {percent === 100 ? "Profile complete" : "Profile completeness"}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {recorded} of {checks.length} details recorded
                   </p>
                 </div>
               </div>
 
-              {/* PRINT */}
-
-              <div className="flex items-center">
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-1">
-                  <PrintButton handlePrint={handlePrint} />
+              {missing.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 sm:ml-auto">
+                  <span className="mr-1 text-xs font-medium text-slate-500">
+                    Missing:
+                  </span>
+                  {missing.map((item) => (
+                    <span
+                      key={item}
+                      className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-inset ring-amber-200"
+                    >
+                      {item}
+                    </span>
+                  ))}
                 </div>
-              </div>
+              )}
             </div>
+          </section>
+
+          {/* DETAIL CARDS */}
+          <div className="print-stack grid gap-5 md:grid-cols-2">
+            <InfoCard title="Contact" icon={<Phone size={16} />}>
+              <InfoRow
+                icon={<Mail size={16} />}
+                label="Email"
+                value={admin.email}
+                href={hasValue(admin.email) ? `mailto:${admin.email}` : undefined}
+              />
+              <InfoRow
+                icon={<Phone size={16} />}
+                label="Contact number"
+                value={admin.contactNo}
+                href={
+                  hasValue(admin.contactNo)
+                    ? `tel:${String(admin.contactNo).replace(/[^\d+]/g, "")}`
+                    : undefined
+                }
+              />
+              <InfoRow
+                icon={<PhoneCall size={16} />}
+                label="Emergency contact"
+                value={admin.emergencyContactNo}
+                href={
+                  hasValue(admin.emergencyContactNo)
+                    ? `tel:${String(admin.emergencyContactNo).replace(/[^\d+]/g, "")}`
+                    : undefined
+                }
+              />
+            </InfoCard>
+
+            <InfoCard title="Personal" icon={<UserRound size={16} />}>
+              <InfoRow
+                icon={<CalendarDays size={16} />}
+                label="Date of birth"
+                value={formatDate(admin.dateOfBirth)}
+              />
+              <InfoRow
+                icon={<VenusAndMars size={16} />}
+                label="Gender"
+                value={toTitle(admin.gender)}
+              />
+              <InfoRow
+                icon={<Droplets size={16} />}
+                label="Blood group"
+                value={admin.bloodGroup}
+              />
+              <InfoRow
+                icon={<Church size={16} />}
+                label="Religion"
+                value={toTitle(admin.religious)}
+              />
+            </InfoCard>
+
+            <InfoCard
+              title="Address"
+              icon={<MapPin size={16} />}
+              className="md:col-span-2"
+            >
+              <InfoRow
+                icon={<MapPin size={16} />}
+                label="Residential address"
+                value={admin.address}
+                span="sm:col-span-2 print-span-2"
+              />
+            </InfoCard>
           </div>
-        </section>
-
-        {/* =====================================================
-            LOADING
-        ====================================================== */}
-
-        {isLoading ? (
-          <div className="flex min-h-[450px] items-center justify-center rounded-3xl border border-slate-200 bg-white shadow-sm">
-            <Loader />
-          </div>
-        ) : adminData.length === 0 ? (
-          /* =====================================================
-              EMPTY
-          ====================================================== */
-
-          <div className="rounded-3xl border border-slate-200 bg-white px-6 py-20 text-center shadow-sm">
-            <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl bg-slate-100 text-slate-400">
-              <CircleUserRound size={38} />
-            </div>
-
-            <h2 className="mt-6 text-xl font-bold text-slate-800">
-              No Administrator Found
-            </h2>
-
-            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">
-              No administrator profile is currently available. Please create an
-              administrator account to view the profile.
-            </p>
-          </div>
-        ) : (
-          /* =====================================================
-              PROFILE
-          ====================================================== */
-
-          <div className="space-y-6">
-            {adminData.map((admin: any) => (
-              <div key={admin.id}>
-                {/* ACTION BAR */}
-
-                <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-[0.15em] text-blue-600">
-                      Profile Overview
-                    </p>
-
-                    <h2 className="mt-1 text-lg font-bold text-slate-900">
-                      Administrator Information
-                    </h2>
-                  </div>
-
-                  <Link href={`/profile/admin/edit/${admin.id}`}>
-                    <button
-                      type="button"
-                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-slate-200 transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-600 hover:shadow-blue-200 sm:w-auto">
-                      <Pencil size={16} />
-                      Edit Profile
-                    </button>
-                  </Link>
-                </div>
-
-                {/* =================================================
-                    MAIN PROFILE CARD
-                ================================================== */}
-
-                <div
-                  ref={componentRef}
-                  className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-[0_20px_60px_-30px_rgba(15,23,42,0.25)]">
-                  {/* =================================================
-                      PROFILE INTRO
-                  ================================================== */}
-
-                  <div className="relative border-b border-slate-200 bg-gradient-to-r from-slate-50 via-white to-blue-50 px-5 py-8 sm:px-8">
-                    <div className="relative flex flex-col gap-6 sm:flex-row sm:items-center">
-                      {/* PROFILE IMAGE */}
-
-                      <div className="relative shrink-0">
-                        <div className="flex h-32 w-32 items-center justify-center overflow-hidden rounded-3xl border-4 border-white bg-slate-100 shadow-xl ring-1 ring-slate-200 sm:h-36 sm:w-36">
-                          {admin?.profileImage?.[0] ? (
-                            <Image
-                              width={180}
-                              height={180}
-                              src={admin.profileImage[0]}
-                              alt={`${admin?.name || "Admin"} profile`}
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            <UserRound size={55} className="text-slate-300" />
-                          )}
-                        </div>
-
-                        {/* ACTIVE */}
-
-                        <div className="absolute -bottom-2 -right-2 flex h-9 w-9 items-center justify-center rounded-full border-4 border-white bg-emerald-500 text-white shadow-lg">
-                          <BadgeCheck size={16} />
-                        </div>
-                      </div>
-
-                      {/* NAME */}
-
-                      <div className="min-w-0">
-                        <h2 className="break-words text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-                          {admin?.name || "Administrator"}
-                        </h2>
-
-                        <div className="mt-2 flex items-center gap-2 text-sm font-medium text-slate-500">
-                          <BriefcaseBusiness
-                            size={16}
-                            className="text-blue-600"
-                          />
-
-                          <span>{admin?.designation || "Administrator"}</span>
-                        </div>
-
-                        {/* ROLE */}
-
-                        <div className="mt-4">
-                          <span className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-bold capitalize text-emerald-700 ring-1 ring-inset ring-emerald-100">
-                            <BadgeCheck size={14} />
-                            {formatValue(admin?.role)}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* =================================================
-                      CONTENT
-                  ================================================== */}
-
-                  <div className="grid grid-cols-1 gap-6 p-5 sm:p-7 lg:grid-cols-3">
-                    {/* LEFT */}
-
-                    <div className="lg:col-span-1">
-                      <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
-                        <div className="mb-5 flex items-center gap-3">
-                          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-white">
-                            <UserRound size={18} />
-                          </div>
-
-                          <div>
-                            <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
-                              Personal
-                            </p>
-
-                            <h3 className="font-bold text-slate-800">
-                              Basic Information
-                            </h3>
-                          </div>
-                        </div>
-
-                        <div className="space-y-4">
-                          <div>
-                            <p className="text-xs text-slate-400">Full Name</p>
-
-                            <p className="mt-1 text-sm font-bold text-slate-700">
-                              {formatValue(admin?.name)}
-                            </p>
-                          </div>
-
-                          <div className="h-px bg-slate-200" />
-
-                          <div>
-                            <p className="text-xs text-slate-400">
-                              Designation
-                            </p>
-
-                            <p className="mt-1 text-sm font-bold text-slate-700">
-                              {formatValue(admin?.designation)}
-                            </p>
-                          </div>
-
-                          <div className="h-px bg-slate-200" />
-
-                          <div>
-                            <p className="text-xs text-slate-400">User ID</p>
-
-                            <p className="mt-1 break-all text-sm font-bold text-slate-700">
-                              {formatValue(admin?.userId)}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* RIGHT DETAILS */}
-
-                    <div className="lg:col-span-2">
-                      <div className="mb-5">
-                        <p className="text-xs font-bold uppercase tracking-[0.15em] text-blue-600">
-                          Details
-                        </p>
-
-                        <h3 className="mt-1 text-lg font-bold text-slate-900">
-                          Contact & Personal Details
-                        </h3>
-                      </div>
-
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <InfoItem
-                          icon={Mail}
-                          label="Email Address"
-                          value={admin?.email}
-                          iconClass="bg-blue-50 text-blue-600"
-                        />
-
-                        <InfoItem
-                          icon={Phone}
-                          label="Contact Number"
-                          value={admin?.contactNo}
-                          iconClass="bg-emerald-50 text-emerald-600"
-                        />
-
-                        <InfoItem
-                          icon={PhoneCall}
-                          label="Emergency Contact"
-                          value={admin?.emergencyContactNo}
-                          iconClass="bg-red-50 text-red-600"
-                        />
-
-                        <InfoItem
-                          icon={Droplets}
-                          label="Blood Group"
-                          value={admin?.bloodGroup}
-                          iconClass="bg-rose-50 text-rose-600"
-                          valueClass="text-rose-600"
-                        />
-
-                        <InfoItem
-                          icon={CalendarDays}
-                          label="Date of Birth"
-                          value={admin?.dateOfBirth}
-                          iconClass="bg-amber-50 text-amber-600"
-                        />
-
-                        <InfoItem
-                          icon={VenusAndMars}
-                          label="Gender"
-                          value={admin?.gender}
-                          iconClass="bg-indigo-50 text-indigo-600"
-                        />
-
-                        <InfoItem
-                          icon={Church}
-                          label="Religion"
-                          value={admin?.religious}
-                          iconClass="bg-purple-50 text-purple-600"
-                        />
-
-                        <InfoItem
-                          icon={MapPin}
-                          label="Address"
-                          value={admin?.address}
-                          iconClass="bg-cyan-50 text-cyan-600"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* =================================================
-                      FOOTER
-                  ================================================== */}
-
-                  <div className="border-t border-slate-100 bg-slate-50 px-5 py-4 sm:px-7">
-                    <div className="flex flex-col gap-2 text-xs text-slate-400 sm:flex-row sm:items-center sm:justify-between">
-                      <span>Administrator Profile • Official Information</span>
-
-                      <span className="inline-flex items-center gap-1.5 font-medium">
-                        <ShieldCheck size={14} className="text-emerald-500" />
-                        Secure Profile
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+        </div>
       </div>
     </main>
   );

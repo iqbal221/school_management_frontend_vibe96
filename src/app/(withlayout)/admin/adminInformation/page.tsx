@@ -1,30 +1,148 @@
+
+
 "use client";
 
 import Loader from "@/components/Loader";
 import DeleteAdminConfirmationModal from "@/components/Modal/DeleteAdminConfirmationModal";
 import PrintButton from "@/components/PrintButton";
 import { useUsersQuery } from "@/redux/api/userApi";
+import { IUser } from "@/types/common";
 import {
   BriefcaseBusiness,
-  Building2,
   Mail,
   MapPin,
   Phone,
   Search,
-  ShieldCheck,
   Trash2,
   UserRound,
   Users,
+  X,
 } from "lucide-react";
 import Image from "next/image";
 import React, { useMemo, useRef, useState } from "react";
 import { useReactToPrint } from "react-to-print";
 
-const AdminDetailsInformation = () => {
-  // =========================================================
-  // STATE
-  // =========================================================
+interface Admin {
+  id: string;
+  name?: string;
+  email?: string;
+  contactNo?: string;
+  designation?: string;
+  userId?: string;
+  address?: string;
+  role?: string;
+  profileImage?: string[];
+}
 
+const printStyle = `
+  @page {
+    size: A4 landscape;
+    margin: 12mm;
+  }
+
+  @media print {
+    html,
+    body {
+      margin: 0 !important;
+      padding: 0 !important;
+      background: #ffffff !important;
+    }
+
+    body {
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    .print-report {
+      width: 100% !important;
+      max-width: none !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      border: none !important;
+      box-shadow: none !important;
+      border-radius: 0 !important;
+      overflow: visible !important;
+    }
+
+    .print-hidden {
+      display: none !important;
+    }
+
+    .print-table {
+      width: 100% !important;
+      table-layout: auto !important;
+    }
+
+    .print-table thead {
+      display: table-header-group !important;
+    }
+
+    .print-table tr {
+      break-inside: avoid !important;
+      page-break-inside: avoid !important;
+    }
+
+    .print-table th,
+    .print-table td {
+      font-size: 11px !important;
+      padding: 8px 10px !important;
+      vertical-align: middle !important;
+    }
+
+    .print-avatar {
+      width: 40px !important;
+      height: 40px !important;
+    }
+  }
+`;
+
+const Avatar = ({
+  src,
+  name,
+  size = "md",
+}: {
+  src?: string;
+  name?: string;
+  size?: "md" | "lg";
+}) => {
+  const dimension = size === "lg" ? "h-14 w-14" : "h-11 w-11";
+
+  if (src) {
+    return (
+      <Image
+        src={src}
+        width={56}
+        height={56}
+        loading="eager"
+        alt={name || "Administrator"}
+        className={`print-avatar ${dimension} shrink-0 rounded-xl object-cover ring-1 ring-slate-200`}
+      />
+    );
+  }
+
+  return (
+    <div
+      className={`print-avatar ${dimension} flex shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-400`}
+    >
+      <UserRound size={20} />
+    </div>
+  );
+};
+
+const InfoRow = ({
+  icon,
+  children,
+}: {
+  icon: React.ReactNode;
+  children: React.ReactNode;
+}) => (
+  <div className="flex items-start gap-2 text-sm text-slate-600">
+    <span className="mt-0.5 shrink-0 text-slate-400">{icon}</span>
+    <span className="min-w-0 break-words">{children}</span>
+  </div>
+);
+
+const AdminDetailsInformation = () => {
   const [page] = useState<number>(1);
   const [size] = useState<number>(100);
   const [sortBy] = useState<string>("");
@@ -34,15 +152,7 @@ const AdminDetailsInformation = () => {
   const [showDeleteModal, setShowDeleteModal] = useState<boolean>(false);
   const [deleteAdminId, setDeleteAdminId] = useState<string>("");
 
-  // =========================================================
-  // PRINT REF
-  // =========================================================
-
-  const componentRef = useRef<HTMLDivElement>(null);
-
-  // =========================================================
-  // API QUERY
-  // =========================================================
+  const componentRef = useRef<HTMLElement>(null);
 
   const query: Record<string, any> = {
     limit: size,
@@ -53,114 +163,35 @@ const AdminDetailsInformation = () => {
 
   const { data, isLoading, isError } = useUsersQuery(query);
 
-  // =========================================================
-  // ADMIN DATA
-  // =========================================================
-
-  const users = data?.Users || [];
+  const users: IUser[] = data?.Users || [];
 
   const adminData = useMemo(() => {
     const admins = users.filter(
-      (item: any) => item?.role?.toLowerCase() === "admin",
+      (item) => item?.role?.toLowerCase() === "admin",
     );
 
-    if (!searchTerm.trim()) {
-      return admins;
-    }
+    const search = searchTerm.trim().toLowerCase();
+    if (!search) return admins;
 
-    const search = searchTerm.toLowerCase().trim();
-
-    return admins.filter((admin: any) => {
-      return (
-        admin?.name?.toLowerCase().includes(search) ||
-        admin?.email?.toLowerCase().includes(search) ||
-        admin?.contactNo?.toLowerCase().includes(search) ||
-        admin?.designation?.toLowerCase().includes(search) ||
-        admin?.userId?.toLowerCase().includes(search)
-      );
-    });
+    return admins.filter((admin) =>
+      [admin.name, admin.email, admin.contactNo, admin.designation, admin.userId]
+        .some((value) => value?.toLowerCase().includes(search)),
+    );
   }, [users, searchTerm]);
-
-  // =========================================================
-  // DELETE
-  // =========================================================
 
   const handleDelete = (id: string) => {
     setDeleteAdminId(id);
     setShowDeleteModal(true);
   };
 
-  // =========================================================
-  // PRINT
-  // =========================================================
-
   const handlePrint = useReactToPrint({
     contentRef: componentRef,
     documentTitle: "Admin Information",
-
-    pageStyle: `
-      @page {
-        size: A4 landscape;
-        margin: 12mm;
-      }
-
-      @media print {
-        html,
-        body {
-          margin: 0 !important;
-          padding: 0 !important;
-          background: #ffffff !important;
-        }
-
-        body {
-          -webkit-print-color-adjust: exact !important;
-          print-color-adjust: exact !important;
-        }
-
-        .print-report {
-          width: 100% !important;
-          max-width: none !important;
-          margin: 0 !important;
-          padding: 0 !important;
-          border: none !important;
-          box-shadow: none !important;
-          border-radius: 0 !important;
-        }
-
-        .print-hidden {
-          display: none !important;
-        }
-
-        .print-table {
-          width: 100% !important;
-        }
-
-        .print-table th,
-        .print-table td {
-          font-size: 11px !important;
-          padding: 8px !important;
-        }
-
-        .print-image {
-          width: 45px !important;
-          height: 45px !important;
-        }
-
-        .print-no-break {
-          break-inside: avoid !important;
-          page-break-inside: avoid !important;
-        }
-      }
-    `,
-
+    pageStyle: printStyle,
     onPrintError: (errorLocation, error) => {
       console.error("Print error:", errorLocation, error);
     },
   });
-
-  // =========================================================
-  // LOADING
-  // =========================================================
 
   if (isLoading) {
     return (
@@ -170,23 +201,17 @@ const AdminDetailsInformation = () => {
     );
   }
 
-  // =========================================================
-  // ERROR
-  // =========================================================
-
   if (isError) {
     return (
       <div className="flex min-h-[70vh] items-center justify-center px-4">
-        <div className="w-full max-w-md rounded-2xl border border-red-200 bg-red-50 p-8 text-center">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-red-100">
-            <Users className="text-red-500" size={26} />
+        <div className="w-full max-w-md rounded-2xl border border-rose-200 bg-white p-8 text-center shadow-sm">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-rose-50">
+            <Users className="text-rose-500" size={22} />
           </div>
-
-          <h2 className="text-lg font-bold text-red-700">
-            Unable to Load Admins
+          <h2 className="text-base font-semibold text-slate-900">
+            Unable to load administrators
           </h2>
-
-          <p className="mt-2 text-sm text-red-600">
+          <p className="mt-1.5 text-sm text-slate-500">
             Something went wrong while loading administrator information.
           </p>
         </div>
@@ -194,369 +219,238 @@ const AdminDetailsInformation = () => {
     );
   }
 
-  // =========================================================
-  // UI
-  // =========================================================
+  const generatedOn = new Date().toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
 
   return (
-    <div className="bg-slate-50 px-2 py-5 sm:px-5 lg:px-6">
+    <main className="min-h-screen bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl space-y-6">
-        {/* =====================================================
-            HEADER
-        ====================================================== */}
+        {/* HEADER (screen only) */}
+        <div className="print-hidden flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+              Administrators
+            </h1>
+            <p className="mt-0.5 text-sm text-slate-500">
+              {adminData.length} {adminData.length === 1 ? "account" : "accounts"} with admin access
+            </p>
+          </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-            {/* Title */}
-
-            <div className="flex items-center gap-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-200">
-                <ShieldCheck size={25} />
-              </div>
-
-
-              <div className="flex items-center gap-2">
-                <h1 className="lg:text-2xl font-bold text-slate-800 sm:text-xl">
-                  Admin Information
-                </h1>
-
-              </div>
-
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="relative">
+              <Search
+                size={16}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+              />
+              <input
+                type="search"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search name, email, phone..."
+                aria-label="Search administrators"
+                className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-9 pr-9 text-sm text-slate-800 shadow-sm outline-none transition placeholder:text-slate-400 hover:border-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/15 sm:w-72"
+              />
+              {searchTerm && (
+                <button
+                  type="button"
+                  onClick={() => setSearchTerm("")}
+                  aria-label="Clear search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                >
+                  <X size={15} />
+                </button>
+              )}
             </div>
 
-            {/* Print */}
-
-            <div className="print-hidden flex">
-              <PrintButton handlePrint={handlePrint} />
-            </div>
+            <PrintButton handlePrint={handlePrint} />
           </div>
         </div>
 
-        {/* =====================================================
-            PRINTABLE CONTENT
-        ====================================================== */}
-
-        <div
+        {/* PRINTABLE REPORT */}
+        <section
           ref={componentRef}
-          className="print-report rounded-2xl border border-slate-200 bg-white shadow-sm">
-          {/* Print Header */}
-
-          <div className="hidden border-b border-slate-200 p-6 print:block">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-blue-600">
-                  School Management System
-                </p>
-
-                <h2 className="mt-1 text-2xl font-bold text-slate-800">
-                  Administrator Information
-                </h2>
-
-                <p className="mt-1 text-sm text-slate-500">
-                  Complete administrator directory
-                </p>
-              </div>
-
-              <div className="text-right">
-                <p className="text-xs text-slate-400">Total Administrators</p>
-
-                <p className="text-xl font-bold text-slate-800">
-                  {adminData.length}
-                </p>
-              </div>
+          className="print-report overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm print:overflow-visible print:rounded-none print:border-0 print:shadow-none"
+        >
+          {/* Print-only header */}
+          <div className="hidden items-end justify-between border-b border-slate-300 px-6 py-4 print:flex">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-900">
+                Administrator Information
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Generated on {generatedOn}
+              </p>
             </div>
+            <p className="text-sm text-slate-500">
+              Total administrators:{" "}
+              <span className="font-semibold text-slate-900">
+                {adminData.length}
+              </span>
+            </p>
           </div>
 
-          {/* =====================================================
-              TABLE
-          ====================================================== */}
-
           {adminData.length > 0 ? (
-            <div className="overflow-hidden">
-              {/* Desktop Table */}
-
-              <div className="hidden overflow-x-auto md:block">
-                <table className="print-table min-w-full">
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50">
-                      <th className="px-5 py-4 text-left text-xs font-bold uppercase tracking-wide text-slate-500">
-                        SL
+            <>
+              {/* DESKTOP TABLE (screen md+ and always in print) */}
+              <div className="hidden overflow-x-auto md:block print:block print:overflow-visible">
+                <table className="print-table min-w-full divide-y divide-slate-200">
+                  <thead className="bg-slate-50">
+                    <tr>
+                      <th className="w-14 px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-500">
+                        No.
                       </th>
-
-                      <th className="px-5 py-4 text-left text-xs font-bold uppercase tracking-wide text-slate-500">
+                      <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-500">
                         Administrator
                       </th>
-
-                      <th className="px-5 py-4 text-left text-xs font-bold uppercase tracking-wide text-slate-500">
+                      <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-500">
                         Contact
                       </th>
-
-                      <th className="px-5 py-4 text-left text-xs font-bold uppercase tracking-wide text-slate-500">
+                      <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-500">
                         Address
                       </th>
-
-                      <th className="print-hidden px-5 py-4 text-right text-xs font-bold uppercase tracking-wide text-slate-500">
-                        Action
+                      <th className="print-hidden w-28 px-6 py-3 text-right text-xs font-medium uppercase tracking-wider text-slate-500">
+                        Actions
                       </th>
                     </tr>
                   </thead>
 
-                  <tbody>
-                    {adminData.map((admin: any, index: number) => {
-                      const profileImage = admin?.profileImage?.[0];
+                  <tbody className="divide-y divide-slate-100 bg-white">
+                    {adminData.map((admin, index) => (
+                      <tr
+                        key={admin.id || index}
+                        className="transition hover:bg-slate-50/70 print:break-inside-avoid"
+                      >
+                        <td className="px-6 py-4 align-middle text-sm tabular-nums text-slate-400">
+                          {String(index + 1).padStart(2, "0")}
+                        </td>
 
-                      return (
-                        <tr
-                          key={admin?.id || index}
-                          className="border-b border-slate-100 transition hover:bg-slate-50">
-                          {/* SL */}
-
-                          <td className="px-5 py-4 text-sm font-semibold text-slate-400">
-                            {String(index + 1).padStart(2, "0")}
-                          </td>
-
-                          {/* ADMIN */}
-
-                          <td className="px-5 py-4">
-                            <div className="flex items-center gap-3">
-                              {profileImage ? (
-                                <Image
-                                  src={profileImage}
-                                  width={56}
-                                  height={56}
-                                  alt={admin?.name || "Admin"}
-                                  className="print-image h-14 w-14 rounded-xl object-cover ring-2 ring-slate-100"
-                                />
-                              ) : (
-                                <div className="print-image flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-50 to-indigo-100 text-blue-600">
-                                  <UserRound size={24} />
-                                </div>
-                              )}
-
-                              <div className="min-w-0">
-                                <p className="font-semibold text-slate-800">
-                                  {admin?.name || "N/A"}
+                        <td className="px-6 py-4 align-middle">
+                          <div className="flex items-center gap-3">
+                            <Avatar src={admin.profileImage?.[0]} name={admin.name} />
+                            <div className="min-w-0">
+                              <p className="font-medium text-slate-900">
+                                {admin.name || "—"}
+                              </p>
+                              <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">
+                                <BriefcaseBusiness size={12} className="text-slate-400" />
+                                {admin.designation || "Administrator"}
+                              </p>
+                              {admin.userId && (
+                                <p className="mt-0.5 text-xs text-slate-400">
+                                  ID {admin.userId}
                                 </p>
-
-                                <div className="mt-1 flex items-center gap-1.5">
-                                  <BriefcaseBusiness
-                                    size={13}
-                                    className="text-blue-500"
-                                  />
-
-                                  <span className="text-xs text-slate-500">
-                                    {admin?.designation || "Administrator"}
-                                  </span>
-                                </div>
-
-                                {admin?.userId && (
-                                  <p className="mt-1 text-[11px] text-slate-400">
-                                    ID: {admin.userId}
-                                  </p>
-                                )}
-                              </div>
-                            </div>
-                          </td>
-
-                          {/* CONTACT */}
-
-                          <td className="px-5 py-4">
-                            <div className="space-y-2">
-                              {admin?.email && (
-                                <div className="flex items-center gap-2 text-xs text-slate-600">
-                                  <Mail
-                                    size={14}
-                                    className="shrink-0 text-blue-500"
-                                  />
-
-                                  <span className="max-w-[220px] truncate">
-                                    {admin.email}
-                                  </span>
-                                </div>
-                              )}
-
-                              {admin?.contactNo && (
-                                <div className="flex items-center gap-2 text-xs text-slate-600">
-                                  <Phone
-                                    size={14}
-                                    className="shrink-0 text-emerald-500"
-                                  />
-
-                                  <span>{admin.contactNo}</span>
-                                </div>
                               )}
                             </div>
-                          </td>
+                          </div>
+                        </td>
 
-                          {/* ADDRESS */}
+                        <td className="px-6 py-4 align-middle">
+                          <div className="space-y-1.5">
+                            {admin.email && (
+                              <InfoRow icon={<Mail size={14} />}>{admin.email}</InfoRow>
+                            )}
+                            {admin.contactNo && (
+                              <InfoRow icon={<Phone size={14} />}>{admin.contactNo}</InfoRow>
+                            )}
+                          </div>
+                        </td>
 
-                          <td className="px-5 py-4">
-                            <div className="flex max-w-xs items-start gap-2 text-xs leading-5 text-slate-500">
-                              <MapPin
-                                size={15}
-                                className="mt-0.5 shrink-0 text-rose-500"
-                              />
+                        <td className="px-6 py-4 align-middle">
+                          <div className="flex items-start gap-2 text-sm leading-5 text-slate-600">
+                            <MapPin size={14} className="mt-0.5 shrink-0 text-slate-400" />
+                            <span className="break-words">
+                              {admin.address || "Not provided"}
+                            </span>
+                          </div>
+                        </td>
 
-                              <span>
-                                {admin?.address || "Address not available"}
-                              </span>
-                            </div>
-                          </td>
-
-                          {/* ACTION */}
-
-                          <td className="print-hidden px-5 py-4 text-right">
-                            <button
-                              type="button"
-                              onClick={() => handleDelete(admin?.id)}
-                              className="inline-flex items-center gap-2 rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-xs font-semibold text-red-600 transition hover:border-red-200 hover:bg-red-100 hover:text-red-700">
-                              <Trash2 size={15} />
-                              Delete
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
+                        <td className="print-hidden px-6 py-4 text-right align-middle">
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(admin.id)}
+                            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-rose-600 transition hover:bg-rose-50 hover:text-rose-700"
+                          >
+                            <Trash2 size={15} />
+                            Delete
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
 
-              {/* =================================================
-                  MOBILE CARDS
-              ================================================== */}
-
-              <div className="space-y-3 p-4 md:hidden">
-                {adminData.map((admin: any, index: number) => {
-                  const profileImage = admin?.profileImage?.[0];
-
-                  return (
-                    <div
-                      key={admin?.id || index}
-                      className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                      {/* Top */}
-
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex min-w-0 items-center gap-3">
-                          {profileImage ? (
-                            <Image
-                              src={profileImage}
-                              width={56}
-                              height={56}
-                              alt={admin?.name || "Admin"}
-                              className="h-14 w-14 shrink-0 rounded-xl object-cover ring-2 ring-slate-100"
-                            />
-                          ) : (
-                            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-50 to-indigo-100 text-blue-600">
-                              <UserRound size={24} />
-                            </div>
+              {/* MOBILE CARDS (screen only) */}
+              <ul className="divide-y divide-slate-100 md:hidden print:hidden">
+                {adminData.map((admin, index) => (
+                  <li key={admin.id || index} className="p-5">
+                    <div className="flex items-start gap-3">
+                      <Avatar src={admin.profileImage?.[0]} name={admin.name} size="lg" />
+                      <div className="min-w-0 flex-1">
+                        <h3 className="truncate font-medium text-slate-900">
+                          {admin.name || "—"}
+                        </h3>
+                        <p className="mt-0.5 text-xs text-slate-500">
+                          {admin.designation || "Administrator"}
+                          {admin.userId && (
+                            <span className="text-slate-400"> · ID {admin.userId}</span>
                           )}
-
-                          <div className="min-w-0">
-                            <h3 className="truncate font-bold text-slate-800">
-                              {admin?.name || "N/A"}
-                            </h3>
-
-                            <p className="mt-1 text-xs text-blue-600">
-                              {admin?.designation || "Administrator"}
-                            </p>
-                          </div>
-                        </div>
-
-                        <span className="rounded-full bg-blue-50 px-2 py-1 text-[10px] font-bold text-blue-600">
-                          #{index + 1}
-                        </span>
+                        </p>
                       </div>
-
-                      {/* Details */}
-
-                      <div className="mt-4 space-y-2 border-t border-slate-100 pt-4">
-                        {admin?.email && (
-                          <div className="flex items-center gap-2 text-xs text-slate-600">
-                            <Mail size={14} className="text-blue-500" />
-
-                            <span className="truncate">{admin.email}</span>
-                          </div>
-                        )}
-
-                        {admin?.contactNo && (
-                          <div className="flex items-center gap-2 text-xs text-slate-600">
-                            <Phone size={14} className="text-emerald-500" />
-
-                            <span>{admin.contactNo}</span>
-                          </div>
-                        )}
-
-                        {admin?.address && (
-                          <div className="flex items-start gap-2 text-xs text-slate-500">
-                            <MapPin
-                              size={14}
-                              className="mt-0.5 text-rose-500"
-                            />
-
-                            <span>{admin.address}</span>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Delete */}
-
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(admin?.id)}
-                        className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-red-100 bg-red-50 py-2.5 text-xs font-semibold text-red-600 transition hover:bg-red-100">
-                        <Trash2 size={15} />
-                        Delete Administrator
-                      </button>
                     </div>
-                  );
-                })}
-              </div>
-            </div>
+
+                    <div className="mt-4 space-y-2">
+                      {admin.email && (
+                        <InfoRow icon={<Mail size={14} />}>{admin.email}</InfoRow>
+                      )}
+                      {admin.contactNo && (
+                        <InfoRow icon={<Phone size={14} />}>{admin.contactNo}</InfoRow>
+                      )}
+                      {admin.address && (
+                        <InfoRow icon={<MapPin size={14} />}>{admin.address}</InfoRow>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(admin.id)}
+                      className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-rose-200 bg-white py-2.5 text-sm font-medium text-rose-600 transition hover:bg-rose-50"
+                    >
+                      <Trash2 size={15} />
+                      Delete administrator
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
           ) : (
-            /* =================================================
-               EMPTY STATE
-            ================================================== */
-
-            <div className="flex min-h-[350px] items-center justify-center p-6">
-              <div className="text-center">
-                <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
-                  <Users size={36} />
-                </div>
-
-                <h2 className="mt-5 text-lg font-bold text-slate-700">
-                  No Administrators Found
-                </h2>
-
-                <p className="mx-auto mt-2 max-w-sm text-sm text-slate-400">
-                  {searchTerm
-                    ? "No administrator matches your search."
-                    : "There are currently no administrator accounts available."}
-                </p>
-
-                {searchTerm && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchTerm("")}
-                    className="mt-4 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-700">
-                    Clear Search
-                  </button>
-                )}
+            <div className="flex min-h-[320px] flex-col items-center justify-center px-6 py-12 text-center">
+              <div className="flex h-14 w-14 items-center justify-center rounded-full bg-slate-100 text-slate-400">
+                <Users size={24} />
               </div>
+              <h2 className="mt-4 text-base font-semibold text-slate-900">
+                No administrators found
+              </h2>
+              <p className="mt-1 max-w-sm text-sm text-slate-500">
+                {searchTerm
+                  ? "No administrator matches your search."
+                  : "There are no administrator accounts yet."}
+              </p>
+              {searchTerm && (
+                <button
+                  type="button"
+                  onClick={() => setSearchTerm("")}
+                  className="print-hidden mt-4 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50"
+                >
+                  Clear search
+                </button>
+              )}
             </div>
           )}
-
-          {/* =====================================================
-              PRINT FOOTER
-          ====================================================== */}
-
-          <div className="hidden border-t border-slate-200 px-6 py-4 text-center text-xs text-slate-400 print:block">
-            Generated Administrator Information Report
-          </div>
-        </div>
-
-        {/* =====================================================
-            DELETE MODAL
-        ====================================================== */}
+        </section>
 
         <DeleteAdminConfirmationModal
           deleteAdminId={deleteAdminId}
@@ -564,55 +458,7 @@ const AdminDetailsInformation = () => {
           setShowDeleteModal={setShowDeleteModal}
         />
       </div>
-
-      {/* =====================================================
-          GLOBAL PRINT CSS
-      ====================================================== */}
-
-      <style jsx global>{`
-        @media print {
-          html,
-          body {
-            margin: 0 !important;
-            padding: 0 !important;
-            background: #ffffff !important;
-          }
-
-          body {
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
-
-          .print-report {
-            width: 100% !important;
-            max-width: none !important;
-            margin: 0 !important;
-            padding: 0 !important;
-            border: none !important;
-            border-radius: 0 !important;
-            box-shadow: none !important;
-          }
-
-          .print-hidden {
-            display: none !important;
-          }
-
-          .print-table {
-            width: 100% !important;
-          }
-
-          .print-table th,
-          .print-table td {
-            vertical-align: middle !important;
-          }
-
-          .print-no-break {
-            break-inside: avoid !important;
-            page-break-inside: avoid !important;
-          }
-        }
-      `}</style>
-    </div>
+    </main>
   );
 };
 

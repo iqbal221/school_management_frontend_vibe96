@@ -4,11 +4,14 @@
 import Loader from "@/components/Loader";
 import PrintButton from "@/components/PrintButton";
 import { useStudentsQuery } from "@/redux/api/studentApi";
-import React, { useMemo, useRef, useState } from "react";
+import { useMemo, useRef } from "react";
 import { useReactToPrint } from "react-to-print";
 import { toast } from "react-toastify";
 
-// Keep classes outside the component to avoid recreating the array.
+/* =========================================================
+   CONSTANTS
+========================================================= */
+
 const CLASSES = [
   "One",
   "Two",
@@ -22,96 +25,232 @@ const CLASSES = [
   "Ten",
 ];
 
+const QUERY = { limit: 100, page: 1, sortBy: "", sortOrder: "" };
+
+/* =========================================================
+   TYPES & HELPERS
+========================================================= */
+
+type StudentLike = {
+  admission?: string;
+  gender?: string;
+};
+
+const isGender = (student: StudentLike, gender: "male" | "female") =>
+  String(student?.gender ?? "").toLowerCase() === gender;
+
+const formatNumber = (value: number) => value.toLocaleString("en-US");
+
+const percentOf = (value: number, total: number) =>
+  total > 0 ? Math.round((value / total) * 100) : 0;
+
+const printStyle = `
+  @page {
+    size: A4 portrait;
+    margin: 15mm;
+  }
+
+  @media print {
+    html,
+    body {
+      margin: 0 !important;
+      padding: 0 !important;
+      background: #ffffff !important;
+    }
+
+    body {
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    }
+
+    .print-header {
+      display: flex !important;
+      align-items: flex-end !important;
+      justify-content: space-between !important;
+      padding-bottom: 10px !important;
+      margin-bottom: 16px !important;
+      border-bottom: 2px solid #0f172a !important;
+    }
+
+    .print-notice {
+      background: transparent !important;
+      border: 1px solid #94a3b8 !important;
+      color: #0f172a !important;
+      margin-bottom: 16px !important;
+    }
+
+    .print-card {
+      border: 0 !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+      overflow: visible !important;
+      background: #ffffff !important;
+    }
+
+    .print-summary {
+      border: 1px solid #cbd5e1 !important;
+      border-radius: 4px !important;
+      box-shadow: none !important;
+      margin-bottom: 16px !important;
+    }
+
+    .print-table {
+      width: 100% !important;
+      min-width: 0 !important;
+      border-collapse: collapse !important;
+    }
+
+    .print-table thead {
+      display: table-header-group !important;
+    }
+
+    .print-table th {
+      background: #f1f5f9 !important;
+      color: #334155 !important;
+      font-size: 10px !important;
+      padding: 8px 10px !important;
+      border-bottom: 1px solid #94a3b8 !important;
+    }
+
+    .print-table td {
+      font-size: 12px !important;
+      color: #0f172a !important;
+      padding: 8px 10px !important;
+      border-bottom: 1px solid #e2e8f0 !important;
+    }
+
+    .print-table tr {
+      break-inside: avoid !important;
+      page-break-inside: avoid !important;
+    }
+  }
+`;
+
+/* =========================================================
+   SMALL COMPONENTS
+========================================================= */
+
+const SummaryItem = ({
+  label,
+  value,
+  note,
+}: {
+  label: string;
+  value: number;
+  note?: string;
+}) => (
+  <div className="px-6 py-5">
+    <p className="text-sm font-medium text-slate-500">{label}</p>
+    <p className="mt-1 text-2xl font-semibold tabular-nums text-slate-900">
+      {formatNumber(value)}
+    </p>
+    {note && <p className="mt-0.5 text-xs text-slate-500">{note}</p>}
+  </div>
+);
+
+const Notices = ({ messages }: { messages: string[] }) => {
+  if (messages.length === 0) return null;
+
+  return (
+    <div
+      role="status"
+      className="print-notice rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"
+    >
+      <ul className="list-inside list-disc space-y-0.5">
+        {messages.map((message) => (
+          <li key={message}>{message}</li>
+        ))}
+      </ul>
+    </div>
+  );
+};
+
+/* =========================================================
+   PAGE
+========================================================= */
+
 const StudentInfoPage = () => {
-  // IMPORTANT: The printable element is a DIV, not a TABLE.
-  const componentRef = useRef<HTMLDivElement>(null);
+  const componentRef = useRef<HTMLElement>(null);
 
-  // --------------------------------------------------
-  // Query
-  // --------------------------------------------------
+  const { data, isLoading, isError, refetch } = useStudentsQuery(QUERY);
 
-  const [page] = useState<number>(1);
-  const [size] = useState<number>(100);
-  const [sortBy] = useState<string>("");
-  const [sortOrder] = useState<string>("");
+  const students: StudentLike[] = useMemo(() => data?.students ?? [], [data]);
 
-  const query: Record<string, any> = {
-    limit: size,
-    page,
-    sortBy,
-    sortOrder,
-  };
+  const classStatistics = useMemo(
+    () =>
+      CLASSES.map((className) => {
+        const inClass = students.filter(
+          (student) => student?.admission === className,
+        );
 
-  const { data, isLoading, isError } = useStudentsQuery(query);
-
-  const studentData: any[] = data?.students || [];
-
-  // --------------------------------------------------
-  // Class Statistics
-  // --------------------------------------------------
-
-  const classStatistics = useMemo(() => {
-    return CLASSES.map((className) => {
-      const studentsInClass = studentData.filter(
-        (student: any) => student?.admission === className
-      );
-
-      const male = studentsInClass.filter(
-        (student: any) =>
-          String(student?.gender || "").toLowerCase() === "male"
-      ).length;
-
-      const female = studentsInClass.filter(
-        (student: any) =>
-          String(student?.gender || "").toLowerCase() === "female"
-      ).length;
-
-      return {
-        className,
-        male,
-        female,
-        total: male + female,
-      };
-    });
-  }, [studentData]);
-
-  // --------------------------------------------------
-  // Overall Statistics
-  // --------------------------------------------------
-
-  const totalMale = classStatistics.reduce(
-    (sum, item) => sum + item.male,
-    0
+        return {
+          className,
+          male: inClass.filter((s) => isGender(s, "male")).length,
+          female: inClass.filter((s) => isGender(s, "female")).length,
+          // Counts every student in the class, even without a gender.
+          total: inClass.length,
+        };
+      }),
+    [students],
   );
 
+  const totalMale = classStatistics.reduce((sum, item) => sum + item.male, 0);
   const totalFemale = classStatistics.reduce(
     (sum, item) => sum + item.female,
-    0
+    0,
+  );
+  const totalStudents = classStatistics.reduce(
+    (sum, item) => sum + item.total,
+    0,
   );
 
-  const totalStudents = totalMale + totalFemale;
+  const notices = useMemo(() => {
+    const messages: string[] = [];
 
-  // --------------------------------------------------
-  // Print Configuration
-  // --------------------------------------------------
-const handlePrint = useReactToPrint({
-  contentRef: componentRef,
-  documentTitle: "Student-Information-Report",
-
-  onBeforePrint: async () => {
-    if (!componentRef.current) {
-      throw new Error("Print content not found");
+    const serverTotal: number | undefined = (data as any)?.meta?.total;
+    if (serverTotal !== undefined && serverTotal > students.length) {
+      messages.push(
+        `These figures cover the first ${formatNumber(students.length)} of ${formatNumber(serverTotal)} students.`,
+      );
     }
-  },
 
-  onPrintError: (location, error) => {
-    console.error(`Print error at ${location}:`, error);
-    toast.error("Failed to print student information.");
-  },
-});
-  // --------------------------------------------------
-  // Loading
-  // --------------------------------------------------
+    const withoutGender = totalStudents - totalMale - totalFemale;
+    if (withoutGender > 0) {
+      messages.push(
+        `${formatNumber(withoutGender)} ${withoutGender === 1 ? "student has" : "students have"} no gender recorded, so Male + Female is lower than Total.`,
+      );
+    }
+
+    const outsideClasses = students.length - totalStudents;
+    if (outsideClasses > 0) {
+      messages.push(
+        `${formatNumber(outsideClasses)} ${outsideClasses === 1 ? "student is" : "students are"} not assigned to Class One to Ten and ${outsideClasses === 1 ? "is" : "are"} left out of this report.`,
+      );
+    }
+
+    return messages;
+  }, [data, students, totalStudents, totalMale, totalFemale]);
+
+  const generatedOn = useMemo(
+    () =>
+      new Date().toLocaleDateString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      }),
+    [],
+  );
+
+  const handlePrint = useReactToPrint({
+    contentRef: componentRef,
+    documentTitle: "Student-Information-Report",
+    pageStyle: printStyle,
+    onPrintError: (location, error) => {
+      console.error(`Print error at ${location}:`, error);
+      toast.error("Failed to print student information.");
+    },
+  });
 
   if (isLoading) {
     return (
@@ -123,357 +262,137 @@ const handlePrint = useReactToPrint({
 
   if (isError) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center px-4">
-        <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-center">
-          <h2 className="text-lg font-semibold text-red-700">
-            Failed to load students
+      <div className="flex min-h-[70vh] items-center justify-center px-4">
+        <div className="w-full max-w-md rounded-2xl border border-rose-200 bg-white p-8 text-center shadow-sm">
+          <h2 className="text-base font-semibold text-slate-900">
+            Unable to load students
           </h2>
-          <p className="mt-2 text-sm text-red-600">
-            Please refresh the page and try again.
+          <p className="mt-1.5 text-sm text-slate-500">
+            Check your connection and try again.
           </p>
+          <button
+            type="button"
+            onClick={() => refetch()}
+            className="mt-4 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/15"
+          >
+            Try again
+          </button>
         </div>
       </div>
     );
   }
 
-  // --------------------------------------------------
-  // Page
-  // --------------------------------------------------
-
   return (
-    <div className="min-h-screen w-full bg-slate-50 px-2 py-4 sm:px-3 lg:px-4">
-      <div className="mx-auto w-full max-w-[1600px]">
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <main className="min-h-screen bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-5xl space-y-6">
+        {/* HEADER (screen only) */}
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+              Student Information
+            </h1>
+            <p className="mt-0.5 text-sm text-slate-500">
+              Enrollment by class and gender, Class One to Ten.
+            </p>
+          </div>
+          <PrintButton handlePrint={handlePrint} />
+        </header>
 
-          {/* =====================================================
-              PAGE HEADER
-          ===================================================== */}
-
-          <div className="border-b border-slate-200 bg-gradient-to-r from-sky-50 via-white to-cyan-50 px-3 py-5 sm:px-5 lg:px-6">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-
-              <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-600">
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    strokeWidth={1.7}
-                    stroke="currentColor"
-                    className="h-6 w-6"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.38 9.38 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M9 19.128a9.38 9.38 0 0 1-2.625.372 9.337 9.337 0 0 1-4.121-.952 4.125 4.125 0 0 1 7.533-2.493"
-                    />
-                  </svg>
-                </div>
-
-                <div>
-                  <h1 className="text-xl font-bold text-slate-800 sm:text-2xl">
-                    Student Information
-                  </h1>
-                  <p className="mt-0.5 text-sm text-slate-500">
-                    Overview of students by class and gender
-                  </p>
-                </div>
-              </div>
-
-              {/* Desktop Print */}
-              <div className="hidden sm:block">
-                <PrintButton handlePrint={handlePrint} />
-              </div>
-            </div>
-
-            {/* Mobile Print */}
-            <div className="mt-4 sm:hidden">
-              <PrintButton handlePrint={handlePrint} />
-            </div>
+        {/* PRINTABLE REPORT */}
+        <section ref={componentRef} className="space-y-6">
+          {/* Print-only header */}
+          <div className="print-header hidden">
+            <h1 style={{ fontSize: 18, fontWeight: 700, color: "#0f172a" }}>
+              Student Information Report
+            </h1>
+            <p style={{ fontSize: 11, color: "#475569" }}>
+              Generated {generatedOn}
+            </p>
           </div>
 
-          {/* =====================================================
-              CONTENT
-          ===================================================== */}
+          {/* Summary */}
+          <div className="print-summary grid grid-cols-1 divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white shadow-sm sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+            <SummaryItem label="Total students" value={totalStudents} />
+            <SummaryItem
+              label="Male"
+              value={totalMale}
+              note={`${percentOf(totalMale, totalStudents)}% of students`}
+            />
+            <SummaryItem
+              label="Female"
+              value={totalFemale}
+              note={`${percentOf(totalFemale, totalStudents)}% of students`}
+            />
+          </div>
 
-          <div className="p-3 sm:p-4 lg:p-6">
+          <Notices messages={notices} />
 
-            {/* =================================================
-                STATISTICS CARDS
-            ================================================= */}
+          {/* Table */}
+          <div className="print-card overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="overflow-x-auto">
+              <table className="print-table w-full min-w-[480px] border-collapse text-sm">
+                <caption className="sr-only">
+                  Number of male and female students in each class
+                </caption>
 
-            <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <thead className="bg-slate-50">
+                  <tr className="border-b border-slate-200 text-xs font-medium uppercase tracking-wider text-slate-500">
+                    <th scope="col" className="px-6 py-3 text-left">
+                      Class
+                    </th>
+                    <th scope="col" className="px-6 py-3 text-right">
+                      Male
+                    </th>
+                    <th scope="col" className="px-6 py-3 text-right">
+                      Female
+                    </th>
+                    <th scope="col" className="px-6 py-3 text-right">
+                      Total
+                    </th>
+                  </tr>
+                </thead>
 
-              {/* Total Students */}
-
-              <div className="group rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-sky-200 hover:shadow-md">
-                <div className="flex items-center justify-between gap-4">
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-slate-500">
-                      Total Students
-                    </p>
-                    <p className="mt-2 text-3xl font-bold text-slate-800">
-                      {totalStudents}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-400">
-                      All classes
-                    </p>
-                  </div>
-
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 transition-colors group-hover:bg-blue-600 group-hover:text-white">
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      strokeWidth={1.7}
-                      stroke="currentColor"
-                      className="h-6 w-6"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128a4.5 4.5 0 0 1-9 0"
-                      />
-                    </svg>
-                  </div>
-                </div>
-              </div>
-
-              {/* Male */}
-
-              <div className="group rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-cyan-200 hover:shadow-md">
-                <div className="flex items-center justify-between gap-4">
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-slate-500">
-                      Male Students
-                    </p>
-                    <p className="mt-2 text-3xl font-bold text-slate-800">
-                      {totalMale}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-400">
-                      Male enrollment
-                    </p>
-                  </div>
-
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-cyan-50 text-cyan-600 transition-colors group-hover:bg-cyan-600 group-hover:text-white">
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      strokeWidth={1.7}
-                      stroke="currentColor"
-                      className="h-6 w-6"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z"
-                      />
-                    </svg>
-                  </div>
-                </div>
-              </div>
-
-              {/* Female */}
-
-              <div className="group rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-200 hover:shadow-md">
-                <div className="flex items-center justify-between gap-4">
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-slate-500">
-                      Female Students
-                    </p>
-                    <p className="mt-2 text-3xl font-bold text-slate-800">
-                      {totalFemale}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-400">
-                      Female enrollment
-                    </p>
-                  </div>
-
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-600 transition-colors group-hover:bg-violet-600 group-hover:text-white">
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      strokeWidth={1.7}
-                      stroke="currentColor"
-                      className="h-6 w-6"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="M15.75 6a3.75 3.75 0 1 1-7.5 0M4.501 20.118a7.5 7.5 0 0 1 14.998 0"
-                      />
-                    </svg>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* =================================================
-                PRINTABLE REPORT SECTION
-
-                Everything inside this div will be printed.
-            ================================================= */}
-
-            <div
-              ref={componentRef}
-              className="student-print-content w-full rounded-xl border border-slate-200 bg-white"
-            >
-
-              {/* Report Header */}
-
-              <div className="border-b border-slate-200 bg-white px-4 py-5 sm:px-6">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <h2 className="text-base font-semibold text-slate-800">
-                      Class-wise Student Statistics
-                    </h2>
-
-                    <p className="mt-0.5 text-sm text-slate-500">
-                      Student distribution from Class One to Class Ten
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
-                      {CLASSES.length} Classes
-                    </span>
-
-                    <span className="rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-600">
-                      {totalStudents} Students
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Responsive Table */}
-
-              <div className="w-full overflow-x-auto">
-                <table className="w-full min-w-[600px] table-auto border-collapse">
-
-                  {/* Table Head */}
-
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50">
-                      <th className="w-[35%] px-4 py-4 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 sm:px-5">
-                        Class
-                      </th>
-
-                      <th className="w-[20%] px-4 py-4 text-center text-xs font-semibold uppercase tracking-wide text-slate-500 sm:px-5">
-                        Male
-                      </th>
-
-                      <th className="w-[20%] px-4 py-4 text-center text-xs font-semibold uppercase tracking-wide text-slate-500 sm:px-5">
-                        Female
-                      </th>
-
-                      <th className="w-[25%] px-4 py-4 text-center text-xs font-semibold uppercase tracking-wide text-slate-500 sm:px-5">
-                        Total
-                      </th>
+                <tbody className="divide-y divide-slate-100">
+                  {totalStudents === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={4}
+                        className="px-6 py-12 text-center text-sm text-slate-500"
+                      >
+                        No students found.
+                      </td>
                     </tr>
-                  </thead>
-
-                  {/* Table Body */}
-
-                  <tbody className="divide-y divide-slate-100">
-                    {classStatistics.map((item, index) => (
+                  ) : (
+                    classStatistics.map((item) => (
                       <tr
                         key={item.className}
-                        className="group transition-colors duration-150 hover:bg-sky-50/40"
+                        className="transition-colors hover:bg-slate-50/70"
                       >
-                        {/* Class */}
-
-                        <td className="px-4 py-4 sm:px-5">
-                          <div className="flex items-center gap-3">
-                            <span className="print-number flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-600 transition-colors group-hover:bg-sky-100 group-hover:text-sky-600">
-                              {index + 1}
-                            </span>
-
-                            <div className="min-w-0">
-                              <p className="text-sm font-semibold text-slate-700">
-                                Class {item.className}
-                              </p>
-
-                              <p className="text-xs text-slate-400">
-                                Academic class
-                              </p>
-                            </div>
-                          </div>
+                        <th
+                          scope="row"
+                          className="px-6 py-3.5 text-left font-medium text-slate-900"
+                        >
+                          Class {item.className}
+                        </th>
+                        <td className="px-6 py-3.5 text-right tabular-nums text-slate-700">
+                          {item.male}
                         </td>
-
-                        {/* Male */}
-
-                        <td className="px-4 py-4 text-center sm:px-5">
-                          <span className="inline-flex min-w-10 items-center justify-center rounded-lg bg-cyan-50 px-3 py-1.5 text-sm font-semibold text-cyan-700">
-                            {item.male}
-                          </span>
+                        <td className="px-6 py-3.5 text-right tabular-nums text-slate-700">
+                          {item.female}
                         </td>
-
-                        {/* Female */}
-
-                        <td className="px-4 py-4 text-center sm:px-5">
-                          <span className="inline-flex min-w-10 items-center justify-center rounded-lg bg-violet-50 px-3 py-1.5 text-sm font-semibold text-violet-700">
-                            {item.female}
-                          </span>
-                        </td>
-
-                        {/* Total */}
-
-                        <td className="px-4 py-4 text-center sm:px-5">
-                          <span className="inline-flex min-w-12 items-center justify-center rounded-lg bg-sky-500 px-3 py-1.5 text-sm font-semibold text-white shadow-sm">
-                            {item.total}
-                          </span>
+                        <td className="px-6 py-3.5 text-right font-semibold tabular-nums text-slate-900">
+                          {item.total}
                         </td>
                       </tr>
-                    ))}
-                  </tbody>
-
-                  {/* Table Footer */}
-
-                  <tfoot>
-                    <tr className="border-t-2 border-slate-200 bg-slate-50">
-                      <td className="px-4 py-5 sm:px-5">
-                        <span className="text-sm font-bold uppercase tracking-wide text-slate-700">
-                          Grand Total
-                        </span>
-                      </td>
-
-                      <td className="px-4 py-5 text-center sm:px-5">
-                        <span className="text-lg font-bold text-cyan-700">
-                          {totalMale}
-                        </span>
-                      </td>
-
-                      <td className="px-4 py-5 text-center sm:px-5">
-                        <span className="text-lg font-bold text-violet-700">
-                          {totalFemale}
-                        </span>
-                      </td>
-
-                      <td className="px-4 py-5 text-center sm:px-5">
-                        <span className="inline-flex min-w-14 items-center justify-center rounded-lg bg-sky-500 px-4 py-2 text-lg font-bold text-white shadow-sm">
-                          {totalStudents}
-                        </span>
-                      </td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-
-              {/* Report Footer */}
-
-              <div className="border-t border-slate-200 px-4 py-3 sm:px-6">
-                <p className="text-right text-xs text-slate-400">
-                  Total Classes: {CLASSES.length} | Total Students:{" "}
-                  {totalStudents}
-                </p>
-              </div>
+                    ))
+                  )}
+                </tbody>
+              </table>
             </div>
           </div>
-        </div>
+        </section>
       </div>
-    </div>
+    </main>
   );
 };
 

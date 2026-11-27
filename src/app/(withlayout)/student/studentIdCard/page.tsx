@@ -1,476 +1,332 @@
+
 "use client";
 
 import PrintButton from "@/components/PrintButton";
 import StudentIdCard from "@/components/StudentIdCard/StudentIdCard";
 import { useStudentsQuery } from "@/redux/api/studentApi";
+import { ChevronDown, IdCard, RotateCcw, Search } from "lucide-react";
 import {
-  BadgeCheck,
-  BookOpen,
-  ChevronDown,
-  IdCard,
-  Printer,
-  RotateCcw,
-  Search,
-  UserRound,
-  Users,
-} from "lucide-react";
-import React, { useMemo, useRef, useState } from "react";
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
 import { useReactToPrint } from "react-to-print";
+
+// --------------------------------------------------
+// Constants & types
+// --------------------------------------------------
+
+const FOCUS_RING =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2";
+
+const SELECT_CLASS =
+  "h-10 w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 pr-9 text-sm text-slate-900 transition-colors hover:border-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400";
+
+type Student = {
+  name?: string;
+  admission?: string;
+  roll?: string | number;
+  [key: string]: any;
+};
+
+type Selection = {
+  name: string;
+  admission: string;
+  roll: string;
+};
+
+const EMPTY_SELECTION: Selection = { name: "", admission: "", roll: "" };
+
+// --------------------------------------------------
+// Small UI pieces
+// --------------------------------------------------
+
+type SelectFieldProps = {
+  id: string;
+  label: string;
+  name: keyof Selection;
+  value: string;
+  onChange: (e: ChangeEvent<HTMLSelectElement>) => void;
+  options: string[];
+  placeholder: string;
+  disabled?: boolean;
+};
+
+const SelectField = ({
+  id,
+  label,
+  name,
+  value,
+  onChange,
+  options,
+  placeholder,
+  disabled = false,
+}: SelectFieldProps) => (
+  <div className="min-w-0">
+    <label
+      htmlFor={id}
+      className="mb-1.5 block text-sm font-medium text-slate-700"
+    >
+      {label}
+    </label>
+
+    <div className="relative">
+      <select
+        id={id}
+        name={name}
+        value={value}
+        onChange={onChange}
+        disabled={disabled}
+        className={SELECT_CLASS}
+      >
+        <option value="">{placeholder}</option>
+        {options.map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+      </select>
+
+      <ChevronDown
+        size={16}
+        aria-hidden="true"
+        className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
+      />
+    </div>
+  </div>
+);
+
+// --------------------------------------------------
+// Page
+// --------------------------------------------------
 
 const StudentIdCardPage = () => {
   const componentRef = useRef<HTMLDivElement | null>(null);
 
-  const [formSelectData, setFormSelectData] = useState({
-    name: "",
-    admission: "",
-    roll: "",
-  });
+  const [selection, setSelection] = useState<Selection>(EMPTY_SELECTION);
+  const [studentInfo, setStudentInfo] = useState<Student[]>([]);
+  const [hasSearched, setHasSearched] = useState(false);
 
-  const [studentInfo, setStudentInfo] = useState<any[]>([]);
+  // --------------------------------------------------
+  // Data
+  // --------------------------------------------------
 
-  const query: Record<string, any> = {
+  const { data, isLoading } = useStudentsQuery({
     limit: 1000,
     page: 1,
     sortBy: "",
     sortOrder: "",
-  };
+  });
 
-  const { data, isLoading } = useStudentsQuery(query);
+  const students: Student[] = useMemo(() => data?.students || [], [data]);
 
-  const studentData = data?.students || [];
+  // --------------------------------------------------
+  // Dependent dropdown options
+  // --------------------------------------------------
 
-  /* =========================================================
-     UNIQUE STUDENT NAMES
-  ========================================================= */
-
-  const studentNames = useMemo(() => {
-    return Array.from(
-      new Set(studentData.map((student: any) => student?.name).filter(Boolean)),
-    );
-  }, [studentData]);
-
-  /* =========================================================
-     SELECTED STUDENT
-  ========================================================= */
-
-  const selectedStudent = useMemo(() => {
-    if (!formSelectData.name) return null;
-
-    return studentData.find(
-      (student: any) => student?.name === formSelectData.name,
-    );
-  }, [studentData, formSelectData.name]);
-
-  /* =========================================================
-     CLASS OPTIONS
-  ========================================================= */
+  const studentNames = useMemo(
+    () =>
+      Array.from(
+        new Set(students.map((s) => s?.name).filter(Boolean) as string[]),
+      ),
+    [students],
+  );
 
   const classOptions = useMemo(() => {
-    if (!formSelectData.name) return [];
+    if (!selection.name) return [];
 
     return Array.from(
       new Set(
-        studentData
-          .filter((student: any) => student?.name === formSelectData.name)
-          .map((student: any) => student?.admission)
-          .filter(Boolean),
+        students
+          .filter((s) => s?.name === selection.name)
+          .map((s) => s?.admission)
+          .filter(Boolean) as string[],
       ),
     );
-  }, [studentData, formSelectData.name]);
-
-  /* =========================================================
-     ROLL OPTIONS
-  ========================================================= */
+  }, [students, selection.name]);
 
   const rollOptions = useMemo(() => {
-    if (!formSelectData.name || !formSelectData.admission) {
-      return [];
-    }
+    if (!selection.name || !selection.admission) return [];
 
     return Array.from(
       new Set(
-        studentData
+        students
           .filter(
-            (student: any) =>
-              student?.name === formSelectData.name &&
-              student?.admission === formSelectData.admission,
+            (s) =>
+              s?.name === selection.name &&
+              s?.admission === selection.admission,
           )
-          .map((student: any) => student?.roll)
-          .filter(Boolean),
+          .map((s) => s?.roll)
+          .filter((roll) => roll !== undefined && roll !== null && roll !== "")
+          .map((roll) => String(roll)),
       ),
     );
-  }, [studentData, formSelectData.name, formSelectData.admission]);
+  }, [students, selection.name, selection.admission]);
 
-  /* =========================================================
-     HANDLE CHANGE
-  ========================================================= */
+  const canFind = Boolean(
+    selection.name && selection.admission && selection.roll,
+  );
 
-  const handleChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+  // --------------------------------------------------
+  // Handlers
+  // --------------------------------------------------
+
+  const handleChange = (e: ChangeEvent<HTMLSelectElement>) => {
     const { name, value } = e.target;
 
-    if (name === "name") {
-      setFormSelectData({
-        name: value,
-        admission: "",
-        roll: "",
-      });
-
-      setStudentInfo([]);
-      return;
-    }
-
-    if (name === "admission") {
-      setFormSelectData((prev) => ({
-        ...prev,
-        admission: value,
-        roll: "",
-      }));
-
-      setStudentInfo([]);
-      return;
-    }
-
-    setFormSelectData((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
-
+    // Any change clears the previous card.
     setStudentInfo([]);
+    setHasSearched(false);
+
+    setSelection((prev) => {
+      if (name === "name") return { name: value, admission: "", roll: "" };
+      if (name === "admission") return { ...prev, admission: value, roll: "" };
+      return { ...prev, roll: value };
+    });
   };
 
-  /* =========================================================
-     FIND STUDENT
-  ========================================================= */
-
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (!canFind) return;
 
-    if (
-      !formSelectData.name ||
-      !formSelectData.admission ||
-      !formSelectData.roll
-    ) {
-      return;
-    }
-
-    const studentInformation = studentData.filter(
-      (student: any) =>
-        student?.name === formSelectData.name &&
-        String(student?.roll) === String(formSelectData.roll) &&
-        String(student?.admission) === String(formSelectData.admission),
+    const result = students.filter(
+      (s) =>
+        s?.name === selection.name &&
+        String(s?.admission) === selection.admission &&
+        String(s?.roll) === selection.roll,
     );
 
-    setStudentInfo(studentInformation);
+    setStudentInfo(result);
+    setHasSearched(true);
   };
-
-  /* =========================================================
-     RESET
-  ========================================================= */
 
   const handleReset = () => {
-    setFormSelectData({
-      name: "",
-      admission: "",
-      roll: "",
-    });
-
+    setSelection(EMPTY_SELECTION);
     setStudentInfo([]);
+    setHasSearched(false);
   };
 
-  /* =========================================================
-     PRINT
-  ========================================================= */
+  const handlePrint = useReactToPrint({
+    contentRef: componentRef,
+    documentTitle: "Student-Information",
+  });
 
- const handlePrint = useReactToPrint({
-     contentRef: componentRef,
-     documentTitle: "Student-Information",
-   });
-
-  const canFind =
-    formSelectData.name && formSelectData.admission && formSelectData.roll;
+  // --------------------------------------------------
+  // Page
+  // --------------------------------------------------
 
   return (
-    <div className=" bg-slate-50">
-      {/* =====================================================
-          PAGE HEADER
-      ====================================================== */}
+    <div className="min-h-screen w-full bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-6xl space-y-6">
+        {/* HEADER */}
 
-      <div className="border-b border-slate-200 bg-white">
-        <div className="mx-auto  px-2 py-5 sm:px-3 lg:px-4">
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-            {/* LEFT */}
-            <div className="flex items-center gap-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-lg shadow-blue-500/20">
-                <IdCard className="h-6 w-6" />
-              </div>
-
-              <div>
-                <div className="flex items-center gap-2">
-                  <h1 className="text-xl font-bold text-slate-800 sm:text-2xl">
-                    Student ID Cards
-                  </h1>
-
-                  <span className="hidden rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-emerald-600 sm:inline-flex">
-                    Management
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* RIGHT */}
-            <div className="flex items-center gap-2">
-              <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-                <Users className="h-4 w-4 text-slate-400" />
-
-                <span className="text-xs font-semibold text-slate-600">
-                  {studentData.length} Students
-                </span>
-              </div>
-
-              {studentInfo.length > 0 && (
-                <div className="flex items-center gap-2 ">
-                  <div className="hidden sm:block">
-                  <PrintButton handlePrint={handlePrint} />
-                </div>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* =====================================================
-          MAIN CONTENT
-      ====================================================== */}
-
-      <main className="mx-auto max-w-[1500px] px-2 py-3 sm:px-3 lg:px-4">
-        {/* ===================================================
-            SEARCH PANEL
-        ==================================================== */}
+        <header>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">
+            Student ID cards
+          </h1>
+        </header>
 
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          {/* PANEL HEADER */}
+          {/* SEARCH */}
 
-          <div className="border-b border-slate-100 bg-gradient-to-r from-slate-50 to-white px-5 py-5 sm:px-6">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-50">
-                  <Search className="h-5 w-5 text-sky-600" />
-                </div>
+          <form
+            onSubmit={handleSubmit}
+            className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-[1fr_1fr_1fr_auto] lg:items-end"
+          >
+            <SelectField
+              id="student-name"
+              label="Name"
+              name="name"
+              value={selection.name}
+              onChange={handleChange}
+              options={studentNames}
+              placeholder={isLoading ? "Loading…" : "Select name"}
+              disabled={isLoading}
+            />
 
-                <div>
-                  <h2 className="text-base font-bold text-slate-800">
-                    Find Student
-                  </h2>               
-                </div>
-              </div>
+            <SelectField
+              id="student-class"
+              label="Class"
+              name="admission"
+              value={selection.admission}
+              onChange={handleChange}
+              options={classOptions}
+              placeholder="Select class"
+              disabled={!selection.name || isLoading}
+            />
+
+            <SelectField
+              id="student-roll"
+              label="Roll number"
+              name="roll"
+              value={selection.roll}
+              onChange={handleChange}
+              options={rollOptions}
+              placeholder="Select roll"
+              disabled={!selection.admission || isLoading}
+            />
+
+            <div className="flex items-center gap-2">
+              <button
+                type="submit"
+                disabled={!canFind || isLoading}
+                className={`inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS_RING}`}
+              >
+                <Search size={16} aria-hidden="true" />
+                Find student
+              </button>
+
+              <button
+                type="button"
+                onClick={handleReset}
+                aria-label="Reset"
+                title="Reset"
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700 ${FOCUS_RING}`}
+              >
+                <RotateCcw size={16} aria-hidden="true" />
+              </button>
             </div>
-          </div>
-
-          {/* FORM */}
-
-          <form onSubmit={handleSubmit} className="p-5 sm:p-6">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-3 lg:grid-cols-4">
-              {/* =================================================
-                  NAME
-              ================================================== */}
-
-              <div>
-                <label
-                  htmlFor="student-name"
-                  className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-slate-600">
-                  <UserRound className="h-3.5 w-3.5 text-sky-500" />
-                  Student Name
-                </label>
-
-                <div className="relative">
-                  <select
-                    id="student-name"
-                    name="name"
-                    value={formSelectData.name}
-                    onChange={handleChange}
-                    disabled={isLoading}
-                    className="h-10 w-full appearance-none  border border-slate-300 bg-white px-4 pr-10 text-sm font-medium text-slate-700 outline-none transition-all hover:border-slate-300 focus:border-sky-500 focus:ring-4 focus:ring-sky-500/10 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400">
-                    <option value="">Select student</option>
-
-                    {studentNames.map((name: any) => (
-                      <option key={name} value={name}>
-                        {name}
-                      </option>
-                    ))}
-                  </select>
-
-                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                </div>
-              </div>
-
-              {/* =================================================
-                  CLASS
-              ================================================== */}
-
-              <div>
-                <label
-                  htmlFor="student-class"
-                  className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-slate-600">
-                  <BookOpen className="h-3.5 w-3.5 text-blue-500" />
-                  Class
-                </label>
-
-                <div className="relative">
-                  <select
-                    id="student-class"
-                    name="admission"
-                    value={formSelectData.admission}
-                    onChange={handleChange}
-                    disabled={!formSelectData.name || isLoading}
-                    className="h-10 w-full appearance-none border border-slate-300 bg-white px-4 pr-10 text-sm font-medium text-slate-700 outline-none transition-all hover:border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400">
-                    <option value="">Select class</option>
-
-                    {classOptions.map((admission: any) => (
-                      <option key={admission} value={admission}>
-                        {admission}
-                      </option>
-                    ))}
-                  </select>
-
-                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                </div>
-              </div>
-
-              {/* =================================================
-                  ROLL
-              ================================================== */}
-
-              <div>
-                <label
-                  htmlFor="student-roll"
-                  className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-slate-600">
-                  <IdCard className="h-3.5 w-3.5 text-indigo-500" />
-                  Roll Number
-                </label>
-
-                <div className="relative">
-                  <select
-                    id="student-roll"
-                    name="roll"
-                    value={formSelectData.roll}
-                    onChange={handleChange}
-                    disabled={!formSelectData.admission || isLoading}
-                    className="h-10 w-full appearance-none border border-slate-300 bg-white px-4 pr-10 text-sm font-medium text-slate-700 outline-none transition-all hover:border-slate-300 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400">
-                    <option value="">Select roll</option>
-
-                    {rollOptions.map((roll: any) => (
-                      <option key={roll} value={roll}>
-                        {roll}
-                      </option>
-                    ))}
-                  </select>
-
-                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                </div>
-              </div>
-
-              {/* =================================================
-                  ACTIONS
-              ================================================== */}
-
-              <div className="flex items-end gap-2">
-                <button
-                  type="submit"
-                  disabled={!canFind || isLoading}
-                  className="flex h-10 flex-1 items-center justify-center gap-2  bg-gradient-to-r from-sky-500 to-blue-600 px-5 text-sm font-bold text-white shadow-lg shadow-blue-500/20 transition-all hover:-translate-y-0.5 hover:shadow-xl hover:shadow-blue-500/25 disabled:cursor-not-allowed disabled:translate-y-0 disabled:opacity-50">
-                  <Search className="h-4 w-4" />
-
-                  {isLoading ? "Loading..." : "Find Student"}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleReset}
-                  title="Reset"
-                  className="flex h-10 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition-all hover:border-slate-300 hover:bg-slate-50 hover:text-slate-700">
-                  <RotateCcw className="h-4 w-4" />
-                </button>
-              </div>
-            </div>           
           </form>
-        </section>
 
-        {/* =====================================================
-            PREVIEW HEADER
-        ====================================================== */}
+          {/* PREVIEW */}
 
-        <section className="">
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-           
-
-            {/* PRINT BUTTON */}
-
-            {studentInfo.length > 0 && (
-              <div className="flex items-center gap-2">
-                
-
-                <button
-                  type="button"
-                  onClick={handlePrint}
-                  className="flex h-10 items-center gap-2 rounded-xl bg-slate-900 px-4 text-xs font-bold text-white shadow-lg shadow-slate-900/10 transition-all hover:-translate-y-0.5 hover:bg-slate-800 hover:shadow-xl sm:hidden">
-                  <Printer className="h-4 w-4" />
-                  Print Card
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* ===================================================
-              PREVIEW AREA
-          ==================================================== */}
-
-          <div
-            className="
-              
-              overflow-hidden
-              rounded-2xl
-              border
-              border-slate-200
-              bg-white
-              shadow-sm
-            ">
+          <div className="border-t border-slate-200 bg-slate-50/60">
             {isLoading ? (
-              <div className="flex  items-center justify-center">
-                <div className="flex flex-col items-center">
-                  <div className="h-10 w-10 animate-spin rounded-full border-4 border-slate-200 border-t-sky-500" />
-
-                  <p className="mt-4 text-sm font-semibold text-slate-600">
-                    Loading students...
-                  </p>
-
-                  <p className="mt-1 text-xs text-slate-400">
-                    Please wait a moment
-                  </p>
-                </div>
+              <div className="flex flex-col items-center justify-center gap-3 px-6 py-16">
+                <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-blue-600" />
+                <p className="text-sm text-slate-500">Loading students…</p>
               </div>
             ) : studentInfo.length > 0 ? (
-              <div
-                ref={componentRef}
-                className="flex  items-center justify-center bg-gradient-to-br from-slate-50 via-white to-sky-50 p-6">
-                <StudentIdCard studentInfo={studentInfo} />
+              <div className="p-4 sm:p-6">
+                <div className="mb-4 flex justify-end">
+                  <PrintButton handlePrint={handlePrint} />
+                </div>
+
+                <div
+                  ref={componentRef}
+                  className="flex items-center justify-center"
+                >
+                  <StudentIdCard studentInfo={studentInfo} />
+                </div>
               </div>
             ) : (
-              <div className="flex py-10 items-center justify-center px-5">
-                <div className="max-w-sm text-center">
-                  <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl bg-slate-100">
-                    <IdCard className="h-9 w-9 text-slate-300" />
-                  </div>
-
-                  <h3 className="mt-5 text-lg font-bold text-slate-700">
-                    No ID Card Selected
-                  </h3>
+              <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white text-slate-400 shadow-sm ring-1 ring-slate-200">
+                  <IdCard size={22} aria-hidden="true" />
                 </div>
+
+                <p className="mt-4 text-sm text-slate-500">
+                  {hasSearched
+                    ? "No student matches these details."
+                    : "No student selected."}
+                </p>
               </div>
             )}
           </div>
         </section>
-      </main>
+      </div>
     </div>
   );
 };

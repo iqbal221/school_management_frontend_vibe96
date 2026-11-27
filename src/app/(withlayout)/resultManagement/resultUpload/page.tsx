@@ -1,135 +1,106 @@
+
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
 import {
-  Award,
-  BookOpen,
-  CheckCircle2,
-  ChevronDown,
-  FileSpreadsheet,
-  FileText,
-  GraduationCap,
-  Loader2,
-  RotateCcw,
-  Save,
-  Star,
-  Upload,
-  UserRound,
-  Users,
-  X,
-} from "lucide-react";
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
+import { ChevronDown, Loader2, RotateCcw, Save, Upload, X } from "lucide-react";
 import { toast } from "react-toastify";
 import * as XLSX from "xlsx";
-import mammoth from "mammoth";
-
 import {
   useStudentsQuery,
   useUploadResultWithFormDataMutation,
 } from "@/redux/api/studentApi";
 
-/* ================================================================
-   TYPES
-================================================================ */
+// --------------------------------------------------
+// Constants & types
+// --------------------------------------------------
+
+const FOCUS_RING =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2";
+
+const CONTROL_CLASS =
+  "h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 transition-colors hover:border-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400";
+
+// One entry per subject. The order here is the order on screen.
+const SUBJECTS = [
+  { label: "Bangla", marks: "banglaMarks", grade: "banglaGrade" },
+  { label: "English", marks: "englishMarks", grade: "englishGrade" },
+  { label: "Mathematics", marks: "mathematicsMarks", grade: "mathematicsGrade" },
+  { label: "Science", marks: "scienceMarks", grade: "scienceGrade" },
+  { label: "Religious Studies", marks: "religiousMarks", grade: "religiousGrade" },
+] as const;
+
+type MarksKey = (typeof SUBJECTS)[number]["marks"];
+type GradeKey = (typeof SUBJECTS)[number]["grade"];
 
 interface ResultFormData {
   name: string;
   admission: string;
   roll: string;
-
   banglaMarks: string;
   banglaGrade: string;
-
   englishMarks: string;
   englishGrade: string;
-
   mathematicsMarks: string;
   mathematicsGrade: string;
-
   scienceMarks: string;
   scienceGrade: string;
-
   religiousMarks: string;
   religiousGrade: string;
-
-  point: string;
-  grade: string;
 }
 
+type ImportedResult = {
+  name: string;
+  admission: string;
+  roll: string;
+} & Record<MarksKey, string>;
+
 interface Student {
-  _id?: string;
   id?: string;
+  _id?: string;
   name?: string;
   admission?: string | number;
   roll?: string | number;
 }
 
-interface GradeInfo {
-  grade: string;
-  point: number;
-}
+const CLEARED_SUBJECTS: Pick<ResultFormData, MarksKey | GradeKey> = {
+  banglaMarks: "",
+  banglaGrade: "",
+  englishMarks: "",
+  englishGrade: "",
+  mathematicsMarks: "",
+  mathematicsGrade: "",
+  scienceMarks: "",
+  scienceGrade: "",
+  religiousMarks: "",
+  religiousGrade: "",
+};
 
-/* ================================================================
-   IMPORTED RESULT TYPE
-================================================================ */
-
-interface ImportedResult {
-  name: string;
-  admission: string;
-  roll: string;
-
-  banglaMarks?: string;
-  englishMarks?: string;
-  mathematicsMarks?: string;
-  scienceMarks?: string;
-  religiousMarks?: string;
-}
-
-/* ================================================================
-   INITIAL FORM
-================================================================ */
-
-const initialFormData: ResultFormData = {
+const INITIAL_FORM: ResultFormData = {
   name: "",
   admission: "",
   roll: "",
-
-  banglaMarks: "",
-  banglaGrade: "",
-
-  englishMarks: "",
-  englishGrade: "",
-
-  mathematicsMarks: "",
-  mathematicsGrade: "",
-
-  scienceMarks: "",
-  scienceGrade: "",
-
-  religiousMarks: "",
-  religiousGrade: "",
-
-  point: "",
-  grade: "",
+  ...CLEARED_SUBJECTS,
 };
 
-/* ================================================================
-   GRADE CALCULATION
-================================================================ */
+// --------------------------------------------------
+// Grading
+// --------------------------------------------------
 
-const getGradeInfo = (marks: number): GradeInfo => {
+const getGradeInfo = (marks: number): { grade: string; point: number } => {
   if (marks >= 80) return { grade: "A+", point: 5.0 };
   if (marks >= 70) return { grade: "A", point: 4.0 };
   if (marks >= 60) return { grade: "A-", point: 3.5 };
   if (marks >= 50) return { grade: "B", point: 3.0 };
   if (marks >= 40) return { grade: "C", point: 2.0 };
   if (marks >= 33) return { grade: "D", point: 1.0 };
-
   return { grade: "F", point: 0 };
 };
-
-/* ================================================================
-   OVERALL GRADE
-================================================================ */
 
 const getOverallGrade = (point: number): string => {
   if (point >= 5) return "A+";
@@ -138,592 +109,460 @@ const getOverallGrade = (point: number): string => {
   if (point >= 3) return "B";
   if (point >= 2) return "C";
   if (point >= 1) return "D";
-
   return "F";
 };
 
-/* ================================================================
-   NORMALIZE HEADER
-================================================================ */
+// Grade for a stored marks string. Empty or out-of-range gives no grade.
+const gradeFromText = (value: string): string => {
+  if (value.trim() === "") return "";
 
-const normalizeHeader = (value: unknown): string => {
-  return String(value ?? "")
+  const marks = Number(value);
+  if (!Number.isFinite(marks) || marks < 0 || marks > 100) return "";
+
+  return getGradeInfo(marks).grade;
+};
+
+// --------------------------------------------------
+// Import helpers
+// --------------------------------------------------
+
+const normalizeHeader = (value: unknown) =>
+  String(value ?? "")
     .trim()
     .toLowerCase()
     .replace(/[\s_\-./()]+/g, "");
+
+const getRowValue = (row: Record<string, unknown>, aliases: string[]) => {
+  const wanted = aliases.map(normalizeHeader);
+  const key = Object.keys(row).find((k) => wanted.includes(normalizeHeader(k)));
+
+  return key ? String(row[key] ?? "").trim() : "";
 };
 
-/* ================================================================
-   FIND COLUMN
-================================================================ */
+// Maps one spreadsheet or Word row to a student result. Rows without a
+// name or roll are skipped.
+const parseImportedRow = (row: Record<string, unknown>): ImportedResult | null => {
+  const name = getRowValue(row, ["name", "studentname", "student", "student_name"]);
+  const roll = getRowValue(row, ["roll", "rollnumber", "rollno", "roll_number"]);
 
-const findColumn = (
-  row: Record<string, unknown>,
-  aliases: string[],
-): string | undefined => {
-  const normalizedAliases = aliases.map(normalizeHeader);
-
-  return Object.keys(row).find((key) =>
-    normalizedAliases.includes(normalizeHeader(key)),
-  );
-};
-
-/* ================================================================
-   GET VALUE FROM ROW
-================================================================ */
-
-const getRowValue = (
-  row: Record<string, unknown>,
-  aliases: string[],
-): string => {
-  const key = findColumn(row, aliases);
-
-  if (!key) return "";
-
-  return String(row[key] ?? "").trim();
-};
-
-/* ================================================================
-   PARSE IMPORTED ROW
-================================================================ */
-
-const parseImportedRow = (
-  row: Record<string, unknown>,
-): ImportedResult | null => {
-  const name = getRowValue(row, [
-    "name",
-    "studentname",
-    "student",
-    "student_name",
-  ]);
-
-  const admission = getRowValue(row, [
-    "admission",
-    "class",
-    "classname",
-    "class_name",
-  ]);
-
-  const roll = getRowValue(row, [
-    "roll",
-    "rollnumber",
-    "rollno",
-    "roll_number",
-  ]);
-
-  if (!name && !roll) {
-    return null;
-  }
+  if (!name || !roll) return null;
 
   return {
     name,
-    admission,
+    admission: getRowValue(row, ["admission", "class", "classname", "class_name"]),
     roll,
-
-    banglaMarks: getRowValue(row, [
-      "bangla",
-      "banglamarks",
-      "banglanumber",
-      "banglascore",
-      "bangla_mark",
-      "bangla_marks",
-    ]),
-
-    englishMarks: getRowValue(row, [
-      "english",
-      "englishmarks",
-      "englishnumber",
-      "englishscore",
-      "english_mark",
-      "english_marks",
-    ]),
-
+    banglaMarks: getRowValue(row, ["bangla", "banglamarks", "banglascore", "bangla_marks"]),
+    englishMarks: getRowValue(row, ["english", "englishmarks", "englishscore", "english_marks"]),
     mathematicsMarks: getRowValue(row, [
       "mathematics",
       "math",
       "maths",
       "mathematicsmarks",
       "mathmarks",
-      "mathematicscore",
       "mathscore",
     ]),
-
-    scienceMarks: getRowValue(row, [
-      "science",
-      "sciencemarks",
-      "sciencescore",
-      "science_mark",
-      "science_marks",
-    ]),
-
+    scienceMarks: getRowValue(row, ["science", "sciencemarks", "sciencescore", "science_marks"]),
     religiousMarks: getRowValue(row, [
       "religious",
       "religiousstudies",
       "religiousmarks",
-      "religiousstudiesmarks",
       "religion",
       "religionmarks",
-      "religious_score",
     ]),
   };
 };
 
-/* ================================================================
-   PAGE
-================================================================ */
+// Throws if the file has no usable rows or any marks are out of range.
+const validateImportedResults = (results: ImportedResult[]) => {
+  if (results.length === 0) {
+    throw new Error("No student result rows were found in the file.");
+  }
+
+  results.forEach((item, index) => {
+    SUBJECTS.forEach(({ marks, label }) => {
+      const value = item[marks].trim();
+      if (value === "") return;
+
+      const n = Number(value);
+      if (!Number.isFinite(n) || n < 0 || n > 100) {
+        throw new Error(`Invalid ${label} marks in row ${index + 2} (${item.name}).`);
+      }
+    });
+  });
+
+  return results;
+};
+
+const importExcel = async (file: File): Promise<ImportedResult[]> => {
+  const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
+  const sheetName = workbook.SheetNames[0];
+
+  if (!sheetName) throw new Error("The Excel file has no sheets.");
+
+  const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(
+    workbook.Sheets[sheetName],
+    { defval: "" },
+  );
+
+  return validateImportedResults(
+    rows
+      .map(parseImportedRow)
+      .filter((item): item is ImportedResult => Boolean(item)),
+  );
+};
+
+// Word: the results must be in the first table. The first row is the header.
+const importWord = async (file: File): Promise<ImportedResult[]> => {
+  const JSZip = (await import("jszip")).default;
+
+  const zip = await JSZip.loadAsync(await file.arrayBuffer());
+  const documentXml = zip.file("word/document.xml");
+
+  if (!documentXml) throw new Error("This is not a valid Word document.");
+
+  const xml = await documentXml.async("text");
+  const doc = new DOMParser().parseFromString(xml, "application/xml");
+
+  if (doc.querySelector("parsererror")) {
+    throw new Error("The Word document could not be read.");
+  }
+
+  const table = doc.getElementsByTagName("w:tbl")[0];
+  if (!table) throw new Error("The Word file must contain a results table.");
+
+  const rows = Array.from(table.getElementsByTagName("w:tr"));
+  if (rows.length < 2) {
+    throw new Error("The results table needs a header row and at least one student.");
+  }
+
+  const cellText = (cell: Element) =>
+    Array.from(cell.getElementsByTagName("w:t"))
+      .map((node) => node.textContent ?? "")
+      .join("")
+      .trim();
+
+  const cellsOf = (row: Element) =>
+    Array.from(row.getElementsByTagName("w:tc")).map(cellText);
+
+  const headers = cellsOf(rows[0]);
+
+  const records = rows.slice(1).map((row) => {
+    const values = cellsOf(row);
+    const record: Record<string, unknown> = {};
+
+    headers.forEach((header, i) => {
+      record[header] = values[i] ?? "";
+    });
+
+    return record;
+  });
+
+  return validateImportedResults(
+    records
+      .map(parseImportedRow)
+      .filter((item): item is ImportedResult => Boolean(item)),
+  );
+};
+
+// --------------------------------------------------
+// Small UI pieces
+// --------------------------------------------------
+
+type SelectFieldProps = {
+  id: string;
+  label: string;
+  name: string;
+  value: string;
+  placeholder: string;
+  options: string[];
+  disabled?: boolean;
+  onChange: (e: ChangeEvent<HTMLSelectElement>) => void;
+};
+
+const SelectField = ({
+  id,
+  label,
+  name,
+  value,
+  placeholder,
+  options,
+  disabled = false,
+  onChange,
+}: SelectFieldProps) => (
+  <div className="min-w-0">
+    <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-slate-700">
+      {label}
+    </label>
+
+    <div className="relative">
+      <select
+        id={id}
+        name={name}
+        value={value}
+        onChange={onChange}
+        disabled={disabled}
+        className={`${CONTROL_CLASS} appearance-none pr-9`}
+      >
+        <option value="">{placeholder}</option>
+        {options.map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+      </select>
+
+      <ChevronDown
+        size={16}
+        aria-hidden="true"
+        className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
+      />
+    </div>
+  </div>
+);
+
+const SubjectRow = ({
+  label,
+  marksName,
+  marksValue,
+  gradeValue,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  marksName: MarksKey;
+  marksValue: string;
+  gradeValue: string;
+  disabled: boolean;
+  onChange: (e: ChangeEvent<HTMLInputElement>) => void;
+}) => {
+  const gradeTone =
+    gradeValue === "F"
+      ? "text-rose-600"
+      : gradeValue
+        ? "text-emerald-700"
+        : "text-slate-300";
+
+  return (
+    <div className="grid grid-cols-[1fr_7rem_3rem] items-center gap-4 px-4 py-3">
+      <label htmlFor={marksName} className="text-sm font-medium text-slate-900">
+        {label}
+      </label>
+
+      <input
+        id={marksName}
+        name={marksName}
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        placeholder="0–100"
+        value={marksValue}
+        onChange={onChange}
+        disabled={disabled}
+        className={`${CONTROL_CLASS} text-right tabular-nums`}
+      />
+
+      <span className={`text-center text-sm font-semibold tabular-nums ${gradeTone}`}>
+        {gradeValue || "–"}
+      </span>
+    </div>
+  );
+};
+
+const ResultStat = ({
+  label,
+  value,
+  suffix,
+  tone = "default",
+}: {
+  label: string;
+  value: string;
+  suffix?: string;
+  tone?: "default" | "fail";
+}) => (
+  <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
+    <dt className="text-xs font-medium text-slate-500">{label}</dt>
+    <dd
+      className={`mt-1 text-2xl font-semibold tracking-tight tabular-nums ${
+        tone === "fail" ? "text-rose-600" : "text-slate-900"
+      }`}
+    >
+      {value}
+      {suffix && <span className="ml-1 text-sm font-normal text-slate-400">{suffix}</span>}
+    </dd>
+  </div>
+);
+
+// --------------------------------------------------
+// Page
+// --------------------------------------------------
 
 const ResultUploadPage = () => {
-  const [formData, setFormData] = useState<ResultFormData>(initialFormData);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const [formData, setFormData] = useState<ResultFormData>(INITIAL_FORM);
   const [importedResults, setImportedResults] = useState<ImportedResult[]>([]);
-
   const [importedFileName, setImportedFileName] = useState("");
-
   const [isImporting, setIsImporting] = useState(false);
 
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  // --------------------------------------------------
+  // Data
+  // --------------------------------------------------
 
-  /* ================================================================
-     STUDENTS
-  ================================================================ */
-
-  const query = {
+  const { data, isLoading } = useStudentsQuery({
     limit: 100,
     page: 1,
     sortBy: "",
     sortOrder: "",
-  };
+  });
 
-  const { data, isLoading } = useStudentsQuery(query);
-
-  const studentData: Student[] = data?.students || [];
-
-  /* ================================================================
-     UPLOAD MUTATION
-  ================================================================ */
+  const students: Student[] = useMemo(() => data?.students ?? [], [data]);
 
   const [uploadResultWithFormData, { isLoading: isUploading }] =
     useUploadResultWithFormDataMutation();
 
-  /* ================================================================
-     UNIQUE STUDENT NAMES
-  ================================================================ */
+  const studentNames = useMemo(
+    () =>
+      Array.from(
+        new Set(students.map((s) => s.name?.trim()).filter((n): n is string => Boolean(n))),
+      ).sort((a, b) => a.localeCompare(b)),
+    [students],
+  );
 
-  const studentUniqueName = useMemo(() => {
-    return Array.from(
-      new Set(
-        studentData
-          .map((student) => student?.name)
-          .filter((name): name is string => Boolean(name && name.trim())),
-      ),
-    );
-  }, [studentData]);
-
-  /* ================================================================
-     AVAILABLE CLASSES
-  ================================================================ */
-
-  const availableClasses = useMemo(() => {
-    if (!formData.name) return [];
-
-    return Array.from(
-      new Set(
-        studentData
-          .filter((student) => student?.name === formData.name)
-          .map((student) => student?.admission)
-          .filter(
-            (value): value is string | number =>
-              value !== undefined && value !== null,
+  const availableClasses = useMemo(
+    () =>
+      formData.name
+        ? Array.from(
+            new Set(
+              students
+                .filter((s) => s.name === formData.name)
+                .map((s) => s.admission)
+                .filter((v) => v !== undefined && v !== null && v !== "")
+                .map(String),
+            ),
           )
-          .map(String),
-      ),
-    );
-  }, [studentData, formData.name]);
+        : [],
+    [students, formData.name],
+  );
 
-  /* ================================================================
-     AVAILABLE ROLLS
-  ================================================================ */
-
-  const availableRolls = useMemo(() => {
-    if (!formData.name || !formData.admission) {
-      return [];
-    }
-
-    return Array.from(
-      new Set(
-        studentData
-          .filter(
-            (student) =>
-              student?.name === formData.name &&
-              String(student?.admission) === String(formData.admission),
+  const availableRolls = useMemo(
+    () =>
+      formData.name && formData.admission
+        ? Array.from(
+            new Set(
+              students
+                .filter(
+                  (s) =>
+                    s.name === formData.name &&
+                    String(s.admission) === formData.admission,
+                )
+                .map((s) => s.roll)
+                .filter((v) => v !== undefined && v !== null && v !== "")
+                .map(String),
+            ),
           )
-          .map((student) => student?.roll)
-          .filter(
-            (value): value is string | number =>
-              value !== undefined && value !== null,
-          )
-          .map(String),
+        : [],
+    [students, formData.name, formData.admission],
+  );
+
+  const selectedStudent = useMemo(
+    () =>
+      students.find(
+        (s) =>
+          s.name === formData.name &&
+          String(s.admission) === formData.admission &&
+          String(s.roll) === formData.roll,
       ),
+    [students, formData.name, formData.admission, formData.roll],
+  );
+
+  // --------------------------------------------------
+  // Imported marks
+  // --------------------------------------------------
+
+  // Finds the imported row for a student. Matches name, class and roll,
+  // falling back to name and roll when the class in the file differs.
+  const findImported = (
+    list: ImportedResult[],
+    name: string,
+    admission: string,
+    roll: string,
+  ) => {
+    const n = name.trim().toLowerCase();
+    const r = roll.trim();
+
+    return (
+      list.find(
+        (item) =>
+          item.name.trim().toLowerCase() === n &&
+          item.admission.trim() === admission.trim() &&
+          item.roll.trim() === r,
+      ) ??
+      list.find((item) => item.name.trim().toLowerCase() === n && item.roll.trim() === r)
     );
-  }, [studentData, formData.name, formData.admission]);
+  };
 
-  /* ================================================================
-     SELECTED STUDENT
-  ================================================================ */
+  const applyImported = (imported: ImportedResult, base: ResultFormData): ResultFormData => {
+    const next = { ...base };
 
-  const selectedStudent = useMemo(() => {
-    return studentData.find(
-      (student) =>
-        student?.name === formData.name &&
-        String(student?.admission) === String(formData.admission) &&
-        String(student?.roll) === String(formData.roll),
-    );
-  }, [studentData, formData.name, formData.admission, formData.roll]);
-
-  /* ================================================================
-     APPLY IMPORTED RESULT
-  ================================================================ */
-
-  const applyImportedResult = (
-    imported: ImportedResult,
-    base: ResultFormData,
-  ): ResultFormData => {
-    const next = {
-      ...base,
-
-      banglaMarks: imported.banglaMarks || "",
-      englishMarks: imported.englishMarks || "",
-      mathematicsMarks: imported.mathematicsMarks || "",
-      scienceMarks: imported.scienceMarks || "",
-      religiousMarks: imported.religiousMarks || "",
-    };
-
-    const subjects = [
-      {
-        marks: imported.banglaMarks,
-        grade: "banglaGrade" as keyof ResultFormData,
-      },
-      {
-        marks: imported.englishMarks,
-        grade: "englishGrade" as keyof ResultFormData,
-      },
-      {
-        marks: imported.mathematicsMarks,
-        grade: "mathematicsGrade" as keyof ResultFormData,
-      },
-      {
-        marks: imported.scienceMarks,
-        grade: "scienceGrade" as keyof ResultFormData,
-      },
-      {
-        marks: imported.religiousMarks,
-        grade: "religiousGrade" as keyof ResultFormData,
-      },
-    ];
-
-    subjects.forEach(({ marks, grade }) => {
-      if (!marks) {
-        next[grade] = "";
-        return;
-      }
-
-      const numericMarks = Number(marks);
-
-      if (
-        Number.isFinite(numericMarks) &&
-        numericMarks >= 0 &&
-        numericMarks <= 100
-      ) {
-        next[grade] = getGradeInfo(numericMarks).grade;
-      } else {
-        next[grade] = "";
-      }
+    SUBJECTS.forEach(({ marks, grade }) => {
+      const value = imported[marks].trim();
+      next[marks] = value;
+      next[grade] = gradeFromText(value);
     });
 
     return next;
   };
 
-  /* ================================================================
-     FIND IMPORTED STUDENT
-  ================================================================ */
+  // --------------------------------------------------
+  // Handlers
+  // --------------------------------------------------
 
-  const findImportedStudent = (
-    name: string,
-    admission: string,
-    roll: string,
-  ) => {
-    if (!importedResults.length) return null;
-
-    const normalizedName = name.trim().toLowerCase();
-
-    const exact = importedResults.find(
-      (item) =>
-        item.name.trim().toLowerCase() === normalizedName &&
-        String(item.admission).trim() === String(admission).trim() &&
-        String(item.roll).trim() === String(roll).trim(),
-    );
-
-    if (exact) return exact;
-
-    const rollMatch = importedResults.find(
-      (item) =>
-        String(item.roll).trim() === String(roll).trim() &&
-        item.name.trim().toLowerCase() === normalizedName,
-    );
-
-    return rollMatch || null;
-  };
-
-  /* ================================================================
-     AUTO APPLY IMPORTED MARKS
-  ================================================================ */
-
-  const autoApplyImportedResult = (
-    name: string,
-    admission: string,
-    roll: string,
-  ) => {
-    const imported = findImportedStudent(name, admission, roll);
-
-    if (!imported) return;
-
-    setFormData((prev) => applyImportedResult(imported, prev));
-
-    toast.success(`Marks imported automatically for ${name}`);
-  };
-
-  /* ================================================================
-     HANDLE CHANGE
-  ================================================================ */
-
-  const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
-  ) => {
+  const handleChange = (e: ChangeEvent<HTMLSelectElement | HTMLInputElement>) => {
     const { name, value } = e.target;
 
     setFormData((prev) => {
-      /* ------------------------------------------------------------
-         STUDENT NAME
-      ------------------------------------------------------------ */
-
       if (name === "name") {
-        return {
-          ...prev,
-          name: value,
-          admission: "",
-          roll: "",
-          banglaMarks: "",
-          banglaGrade: "",
-          englishMarks: "",
-          englishGrade: "",
-          mathematicsMarks: "",
-          mathematicsGrade: "",
-          scienceMarks: "",
-          scienceGrade: "",
-          religiousMarks: "",
-          religiousGrade: "",
-        };
+        return { ...prev, name: value, admission: "", roll: "", ...CLEARED_SUBJECTS };
       }
-
-      /* ------------------------------------------------------------
-         CLASS
-      ------------------------------------------------------------ */
 
       if (name === "admission") {
-        return {
-          ...prev,
-          admission: value,
-          roll: "",
-          banglaMarks: "",
-          banglaGrade: "",
-          englishMarks: "",
-          englishGrade: "",
-          mathematicsMarks: "",
-          mathematicsGrade: "",
-          scienceMarks: "",
-          scienceGrade: "",
-          religiousMarks: "",
-          religiousGrade: "",
-        };
+        return { ...prev, admission: value, roll: "", ...CLEARED_SUBJECTS };
       }
-
-      /* ------------------------------------------------------------
-         ROLL
-      ------------------------------------------------------------ */
 
       if (name === "roll") {
-        const next = {
-          ...prev,
-          roll: value,
-        };
+        const next = { ...prev, roll: value };
+        const imported = findImported(importedResults, prev.name, prev.admission, value);
 
-        const imported = findImportedStudent(prev.name, prev.admission, value);
-
-        if (imported) {
-          return applyImportedResult(imported, next);
-        }
-
-        return next;
+        return imported ? applyImported(imported, next) : next;
       }
 
-      /* ------------------------------------------------------------
-         MARKS → AUTOMATIC GRADE
-      ------------------------------------------------------------ */
+      const subject = SUBJECTS.find((s) => s.marks === name);
 
-      const marksToGrade: Record<string, keyof ResultFormData> = {
-        banglaMarks: "banglaGrade",
-        englishMarks: "englishGrade",
-        mathematicsMarks: "mathematicsGrade",
-        scienceMarks: "scienceGrade",
-        religiousMarks: "religiousGrade",
-      };
-
-      if (marksToGrade[name]) {
-        const gradeField = marksToGrade[name];
-
+      if (subject) {
         if (value === "") {
-          return {
-            ...prev,
-            [name]: "",
-            [gradeField]: "",
-          };
+          return { ...prev, [subject.marks]: "", [subject.grade]: "" };
         }
 
-        const numericValue = Number(value);
+        const marks = Number(value);
 
-        if (!Number.isFinite(numericValue)) {
-          return {
-            ...prev,
-            [name]: value,
-            [gradeField]: "",
-          };
+        // Only clamp when out of range, so typing a decimal point is not overwritten.
+        if (Number.isFinite(marks) && (marks < 0 || marks > 100)) {
+          const clamped = String(marks < 0 ? 0 : 100);
+          return { ...prev, [subject.marks]: clamped, [subject.grade]: gradeFromText(clamped) };
         }
 
-        const safeMarks = Math.min(100, Math.max(0, numericValue));
-
-        const gradeInfo = getGradeInfo(safeMarks);
-
-        return {
-          ...prev,
-          [name]: String(safeMarks),
-          [gradeField]: gradeInfo.grade,
-        };
+        return { ...prev, [subject.marks]: value, [subject.grade]: gradeFromText(value) };
       }
 
-      return {
-        ...prev,
-        [name]: value,
-      };
+      return { ...prev, [name]: value };
     });
   };
 
-  /* ================================================================
-     EXCEL IMPORT
-  ================================================================ */
-
-  const importExcel = async (file: File) => {
-    const buffer = await file.arrayBuffer();
-
-    const workbook = XLSX.read(buffer, {
-      type: "array",
-    });
-
-    const firstSheetName = workbook.SheetNames[0];
-
-    if (!firstSheetName) {
-      throw new Error("Excel sheet not found");
-    }
-
-    const worksheet = workbook.Sheets[firstSheetName];
-
-    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(worksheet, {
-      defval: "",
-    });
-
-    const results = rows
-      .map(parseImportedRow)
-      .filter((item): item is ImportedResult => Boolean(item));
-
-    if (!results.length) {
-      throw new Error("No valid student result data found in Excel file.");
-    }
-
-    return results;
-  };
-
-  /* ================================================================
-     WORD IMPORT
-  ================================================================ */
-
-  const importWord = async (file: File) => {
-    const arrayBuffer = await file.arrayBuffer();
-
-    const result = await mammoth.extractRawText({
-      arrayBuffer,
-    });
-
-    const text = result.value.trim();
-
-    if (!text) {
-      throw new Error("No readable text found in Word file.");
-    }
-
-    /*
-      Supported Word text format:
-
-      Name | Class | Roll | Bangla | English | Mathematics | Science | Religious
-      Rahim | 6 | 1 | 85 | 78 | 90 | 82 | 88
-      Karim | 6 | 2 | 72 | 65 | 75 | 70 | 80
-    */
-
-    const lines = text
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter(Boolean);
-
-    if (lines.length < 2) {
-      throw new Error("Word file must contain a header and student rows.");
-    }
-
-    const separator = lines[0].includes("\t")
-      ? "\t"
-      : lines[0].includes("|")
-        ? "|"
-        : ",";
-
-    const headers = lines[0].split(separator).map((header) => header.trim());
-
-    const rows: Record<string, unknown>[] = [];
-
-    for (let i = 1; i < lines.length; i++) {
-      const values = lines[i].split(separator).map((value) => value.trim());
-
-      const row: Record<string, unknown> = {};
-
-      headers.forEach((header, index) => {
-        row[header] = values[index] ?? "";
-      });
-
-      rows.push(row);
-    }
-
-    const results = rows
-      .map(parseImportedRow)
-      .filter((item): item is ImportedResult => Boolean(item));
-
-    if (!results.length) {
-      throw new Error("No valid student result data found in Word file.");
-    }
-
-    return results;
-  };
-
-  /* ================================================================
-     FILE UPLOAD
-  ================================================================ */
-
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+
+    // Clear the input so choosing the same file again still fires onChange.
+    e.target.value = "";
 
     if (!file) return;
 
@@ -732,1061 +571,368 @@ const ResultUploadPage = () => {
     try {
       const extension = file.name.split(".").pop()?.toLowerCase();
 
-      let results: ImportedResult[] = [];
+      let results: ImportedResult[];
 
       if (extension === "xlsx" || extension === "xls") {
         results = await importExcel(file);
       } else if (extension === "docx") {
         results = await importWord(file);
       } else {
-        throw new Error(
-          "Please upload an Excel (.xlsx/.xls) or Word (.docx) file.",
-        );
+        throw new Error("Choose an Excel (.xlsx, .xls) or Word (.docx) file.");
       }
 
       setImportedResults(results);
       setImportedFileName(file.name);
 
-      toast.success(
-        `${results.length} student result(s) imported successfully.`,
-      );
+      // If a student is already selected, fill their marks straight away.
+      const match =
+        formData.name && formData.admission && formData.roll
+          ? findImported(results, formData.name, formData.admission, formData.roll)
+          : undefined;
 
-      /*
-        If student is already selected,
-        immediately import that student&rsquo;s marks.
-      */
-
-      if (formData.name && formData.admission && formData.roll) {
-        const imported = results.find(
-          (item) =>
-            item.name.trim().toLowerCase() ===
-            formData.name.trim().toLowerCase() &&
-            String(item.admission).trim() ===
-            String(formData.admission).trim() &&
-            String(item.roll).trim() === String(formData.roll).trim(),
-        );
-
-        if (imported) {
-          setFormData((prev) => applyImportedResult(imported, prev));
-        }
+      if (match) {
+        setFormData((prev) => applyImported(match, prev));
+        toast.success("Marks loaded for the selected student.");
+      } else {
+        toast.success(`${results.length} student result(s) imported.`);
       }
-    } catch (error: any) {
+    } catch (error) {
       console.error("Import error:", error);
-
-      toast.error(error?.message || "Failed to import result file.");
-
+      toast.error(error instanceof Error ? error.message : "Could not read the file.");
       setImportedResults([]);
       setImportedFileName("");
     } finally {
       setIsImporting(false);
-
-      if (fileInputRef.current) {
-        fileInputRef.current.value = "";
-      }
     }
   };
-
-  /* ================================================================
-     REMOVE IMPORTED FILE
-  ================================================================ */
 
   const removeImportedFile = () => {
     setImportedResults([]);
     setImportedFileName("");
-
-    toast.info("Imported result data cleared.");
   };
 
-  /* ================================================================
-     FINAL RESULT
-  ================================================================ */
+  const handleReset = () => {
+    setFormData(INITIAL_FORM);
+    setImportedResults([]);
+    setImportedFileName("");
+  };
 
-  const subjectMarks = useMemo(
-    () => [
-      {
-        name: "Bangla",
-        marks: formData.banglaMarks,
-        grade: formData.banglaGrade,
-      },
-      {
-        name: "English",
-        marks: formData.englishMarks,
-        grade: formData.englishGrade,
-      },
-      {
-        name: "Mathematics",
-        marks: formData.mathematicsMarks,
-        grade: formData.mathematicsGrade,
-      },
-      {
-        name: "Science",
-        marks: formData.scienceMarks,
-        grade: formData.scienceGrade,
-      },
-      {
-        name: "Religious Studies",
-        marks: formData.religiousMarks,
-        grade: formData.religiousGrade,
-      },
-    ],
-    [
-      formData.banglaMarks,
-      formData.banglaGrade,
-      formData.englishMarks,
-      formData.englishGrade,
-      formData.mathematicsMarks,
-      formData.mathematicsGrade,
-      formData.scienceMarks,
-      formData.scienceGrade,
-      formData.religiousMarks,
-      formData.religiousGrade,
-    ],
-  );
+  // --------------------------------------------------
+  // Result calculation
+  // --------------------------------------------------
 
-  const finalResult = useMemo(() => {
-    const validSubjects = subjectMarks.filter(
-      (subject) =>
-        subject.marks.trim() !== "" && Number.isFinite(Number(subject.marks)),
-    );
+  const result = useMemo(() => {
+    const marks = SUBJECTS.map((s) => formData[s.marks])
+      .filter((value) => value.trim() !== "" && Number.isFinite(Number(value)))
+      .map(Number);
 
-    const completedSubjects = validSubjects.length;
+    const completed = marks.length;
 
-    if (!completedSubjects) {
+    if (completed === 0) {
       return {
         total: 0,
         average: 0,
         point: 0,
         grade: "",
-        completedSubjects: 0,
+        completed,
         isComplete: false,
         hasFailed: false,
       };
     }
 
-    const marks = validSubjects.map((subject) => Number(subject.marks));
-
-    const total = marks.reduce((sum, mark) => sum + mark, 0);
-
-    const average = total / completedSubjects;
-
-    const totalPoint = marks.reduce(
-      (sum, mark) => sum + getGradeInfo(mark).point,
-      0,
-    );
-
-    const point = totalPoint / completedSubjects;
-
-    const hasFailed = marks.some((mark) => mark < 33);
-
-    const grade = hasFailed ? "F" : getOverallGrade(point);
+    const total = marks.reduce((sum, m) => sum + m, 0);
+    const point = marks.reduce((sum, m) => sum + getGradeInfo(m).point, 0) / completed;
+    const hasFailed = marks.some((m) => m < 33);
 
     return {
       total,
-      average,
+      average: total / completed,
       point,
-      grade,
-      completedSubjects,
-      isComplete: completedSubjects === 5,
+      grade: hasFailed ? "F" : getOverallGrade(point),
+      completed,
+      isComplete: completed === SUBJECTS.length,
       hasFailed,
     };
-  }, [subjectMarks]);
+  }, [formData]);
 
-  /* ================================================================
-     RESET
-  ================================================================ */
+  // --------------------------------------------------
+  // Submit
+  // --------------------------------------------------
 
-  const handleReset = () => {
-    setFormData({
-      ...initialFormData,
-    });
-
-    setImportedResults([]);
-    setImportedFileName("");
-
-    toast.info("Form reset.");
-  };
-
-  /* ================================================================
-     SUBMIT
-  ================================================================ */
-
-  const handleResultUpload = async (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
-    if (!formData.name.trim()) {
-      toast.error("Please select student name");
+    if (!formData.name || !formData.admission || !formData.roll) {
+      toast.error("Select a student, class and roll number.");
       return;
     }
 
-    if (!formData.admission.trim()) {
-      toast.error("Please select class");
-      return;
-    }
+    for (const subject of SUBJECTS) {
+      const value = formData[subject.marks].trim();
+      const marks = Number(value);
 
-    if (!formData.roll.trim()) {
-      toast.error("Please select roll number");
-      return;
-    }
-
-    const subjects = [
-      {
-        name: "Bangla",
-        marks: formData.banglaMarks,
-      },
-      {
-        name: "English",
-        marks: formData.englishMarks,
-      },
-      {
-        name: "Mathematics",
-        marks: formData.mathematicsMarks,
-      },
-      {
-        name: "Science",
-        marks: formData.scienceMarks,
-      },
-      {
-        name: "Religious Studies",
-        marks: formData.religiousMarks,
-      },
-    ];
-
-    for (const subject of subjects) {
-      if (!subject.marks.trim()) {
-        toast.error(`Please enter ${subject.name} marks`);
+      if (value === "") {
+        toast.error(`Enter ${subject.label} marks.`);
         return;
       }
-
-      const marks = Number(subject.marks);
 
       if (!Number.isFinite(marks) || marks < 0 || marks > 100) {
-        toast.error(`${subject.name} marks must be between 0 and 100`);
+        toast.error(`${subject.label} marks must be between 0 and 100.`);
         return;
       }
     }
 
-    if (!finalResult.isComplete) {
-      toast.error("Please enter marks for all subjects.");
-      return;
-    }
-
-    const resultData = {
-      name: formData.name.trim(),
+    const payload = {
+      name: formData.name,
       admission: formData.admission,
       roll: formData.roll,
 
       banglaMarks: Number(formData.banglaMarks),
       banglaGrade: formData.banglaGrade,
-
       englishMarks: Number(formData.englishMarks),
       englishGrade: formData.englishGrade,
-
       mathematicsMarks: Number(formData.mathematicsMarks),
       mathematicsGrade: formData.mathematicsGrade,
-
       scienceMarks: Number(formData.scienceMarks),
       scienceGrade: formData.scienceGrade,
-
       religiousMarks: Number(formData.religiousMarks),
       religiousGrade: formData.religiousGrade,
 
-      point: finalResult.point.toFixed(2),
-      grade: finalResult.grade,
+      point: result.point.toFixed(2),
+      grade: result.grade,
     };
 
     try {
-      await uploadResultWithFormData(resultData).unwrap();
-
-      toast.success("Result uploaded successfully!");
-
-      setFormData({
-        ...initialFormData,
-      });
+      await uploadResultWithFormData(payload).unwrap();
+      toast.success("Result uploaded.");
+      setFormData(INITIAL_FORM);
     } catch (error: any) {
       console.error("Result upload error:", error);
-
-      toast.error(
-        error?.data?.message || error?.message || "Result upload failed",
-      );
+      toast.error(error?.data?.message || error?.message || "Could not upload the result.");
     }
   };
 
-  /* ================================================================
-     UI
-  ================================================================ */
+  const busy = isImporting || isUploading;
+
+  // --------------------------------------------------
+  // Page
+  // --------------------------------------------------
 
   return (
-    <div className="min-h-screen bg-slate-50 p-3 sm:p-5 lg:p-6">
-      <div className="mx-auto max-w-7xl">
-        {/* ======================================================
-            HEADER
-        ====================================================== */}
+    <div className="min-h-screen w-full bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-4xl space-y-6">
+        <header>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">
+            Upload results
+          </h1>
+        </header>
 
-        <div className="mb-6">
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+        {/* IMPORT */}
+
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <div className="mb-2 flex items-center gap-2">
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-sky-100 text-sky-600">
-                  <GraduationCap className="h-6 w-6" />
-                </div>
-
-                <h1 className="text-xl font-bold tracking-tight text-slate-800 sm:text-3xl">
-                  Upload  Result
-                </h1>
-              </div>
+              <h2 className="text-sm font-semibold text-slate-900">Import from file</h2>
+              <p className="mt-1 text-sm text-slate-500">
+                Excel (.xlsx, .xls) or Word (.docx, results in a table). Columns: Name,
+                Class, Roll, then each subject.
+              </p>
             </div>
 
-
-            <div className="flex items-center gap-3">
-              <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
-                <Users className="h-4 w-4 text-slate-400" />
-
-                <span className="text-xs font-semibold text-slate-600">
-                  Students: {studentData.length}
-                </span>
-              </div>
-            </div>
-
-          </div>
-        </div>
-
-        {/* ======================================================
-            IMPORT FILE
-        ====================================================== */}
-
-        <div className="mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="p-5 sm:p-6">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {/* EXCEL */}
-
-              <label
-                htmlFor="result-file"
-                className="group flex cursor-pointer items-center gap-4 rounded-2xl border-2 border-dashed border-emerald-200 bg-emerald-50/50 p-5 transition hover:border-emerald-400 hover:bg-emerald-50">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-600">
-                  <FileSpreadsheet className="h-6 w-6" />
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <p className="font-bold text-slate-800">Excel Result File</p>
-
-                  <p className="mt-1 text-xs text-slate-500">.xlsx or .xls</p>
-
-                  <p className="mt-2 text-[11px] text-emerald-600">
-                    Name → Class → Roll → Subjects
-                  </p>
-                </div>
-
-                <Upload className="h-5 w-5 text-slate-300 transition group-hover:text-emerald-500" />
-              </label>
-
-              {/* WORD */}
-
-              <div className="flex items-center gap-4 rounded-2xl border-2 border-dashed border-blue-200 bg-blue-50/50 p-5">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-600">
-                  <FileText className="h-6 w-6" />
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <p className="font-bold text-slate-800">Word Result File</p>
-
-                  <p className="mt-1 text-xs text-slate-500">.docx</p>
-
-                  <p className="mt-2 text-[11px] text-blue-600">
-                    Supports pipe, tab or comma separated data.
-                  </p>
-                </div>
-              </div>
-            </div>
+            <label
+              htmlFor="result-file"
+              className={`inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 ${FOCUS_RING} ${
+                busy ? "pointer-events-none opacity-50" : ""
+              }`}
+            >
+              {isImporting ? (
+                <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+              ) : (
+                <Upload size={16} aria-hidden="true" />
+              )}
+              {isImporting ? "Reading file…" : "Choose file"}
+            </label>
 
             <input
               ref={fileInputRef}
               id="result-file"
               type="file"
               accept=".xlsx,.xls,.docx"
-              onChange={handleFileUpload}
-              disabled={isImporting || isUploading}
-              className="hidden"
+              onChange={handleFileChange}
+              disabled={busy}
+              className="sr-only"
             />
-
-            {/* IMPORT STATUS */}
-
-            {isImporting && (
-              <div className="mt-4 flex items-center gap-3 rounded-xl border border-sky-100 bg-sky-50 p-4">
-                <Loader2 className="h-5 w-5 animate-spin text-sky-600" />
-
-                <div>
-                  <p className="text-sm font-bold text-sky-700">
-                    Reading result file...
-                  </p>
-
-                  <p className="text-xs text-sky-500">Please wait.</p>
-                </div>
-              </div>
-            )}
-
-            {importedFileName && !isImporting && (
-              <div className="mt-4 flex flex-col gap-3 rounded-xl border border-emerald-100 bg-emerald-50 p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-center gap-3">
-                  <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-
-                  <div>
-                    <p className="text-sm font-bold text-emerald-700">
-                      {importedFileName}
-                    </p>
-
-                    <p className="text-xs text-emerald-600">
-                      {importedResults.length} student result(s) loaded
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={removeImportedFile}
-                  className="flex items-center justify-center gap-2 rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50">
-                  <X className="h-4 w-4" />
-                  Clear File
-                </button>
-              </div>
-            )}
-
-            <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <p className="text-xs font-bold text-slate-600">
-                Recommended Excel columns
-              </p>
-
-              <p className="mt-1 text-xs leading-5 text-slate-500">
-                Name, Class, Roll, Bangla, English, Mathematics, Science,
-                Religious Studies
-              </p>
-            </div>
           </div>
-        </div>
 
-        {/* ======================================================
-            FORM
-        ====================================================== */}
+          {importedFileName && (
+            <div className="mt-4 flex items-center justify-between gap-3 rounded-lg bg-emerald-50 px-4 py-3">
+              <p className="min-w-0 truncate text-sm text-emerald-800">
+                <span className="font-semibold">{importedFileName}</span>
+                <span className="mx-2 text-emerald-300">·</span>
+                {importedResults.length} {importedResults.length === 1 ? "student" : "students"}
+              </p>
 
-        <form onSubmit={handleResultUpload}>
-          {/* ====================================================
-              STUDENT INFORMATION
-          ==================================================== */}
+              <button
+                type="button"
+                onClick={removeImportedFile}
+                aria-label="Clear imported file"
+                className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-slate-600 transition-colors hover:bg-white hover:text-slate-900 ${FOCUS_RING}`}
+              >
+                <X size={14} aria-hidden="true" />
+                Clear
+              </button>
+            </div>
+          )}
+        </section>
 
-          <div className="mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div className="border-b border-slate-200 bg-gradient-to-r from-sky-50 via-white to-indigo-50 px-5 py-5 sm:px-6">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-600 text-white">
-                  <UserRound className="h-5 w-5" />
-                </div>
+        {/* FORM */}
 
-                <div>
-                  <h2 className="font-bold text-slate-800">
-                    Student Information
-                  </h2>
+        <form
+          onSubmit={handleSubmit}
+          className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+        >
+          {/* STUDENT */}
 
-                  <p className="text-xs text-slate-500">
-                    Select student, class and roll.
-                  </p>
-                </div>
-              </div>
+          <section className="p-5 sm:p-6">
+            <h2 className="text-sm font-semibold text-slate-900">Student</h2>
+
+            <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-3">
+              <SelectField
+                id="student-name"
+                label="Name"
+                name="name"
+                value={formData.name}
+                onChange={handleChange}
+                placeholder={isLoading ? "Loading…" : "Select student"}
+                options={studentNames}
+                disabled={isLoading || isUploading}
+              />
+
+              <SelectField
+                id="student-class"
+                label="Class"
+                name="admission"
+                value={formData.admission}
+                onChange={handleChange}
+                placeholder={formData.name ? "Select class" : "Select student first"}
+                options={availableClasses}
+                disabled={!formData.name || isUploading}
+              />
+
+              <SelectField
+                id="student-roll"
+                label="Roll number"
+                name="roll"
+                value={formData.roll}
+                onChange={handleChange}
+                placeholder={formData.admission ? "Select roll" : "Select class first"}
+                options={availableRolls}
+                disabled={!formData.admission || isUploading}
+              />
+            </div>
+          </section>
+
+          {/* MARKS */}
+
+          <section className="border-t border-slate-200 p-5 sm:p-6">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-slate-900">Marks</h2>
+
+              <p className="text-sm text-slate-500 tabular-nums">
+                {result.completed} of {SUBJECTS.length} entered
+              </p>
             </div>
 
-            <div className="p-5 sm:p-6">
-              <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-                <SelectField
-                  label="Student Name"
-                  name="name"
-                  value={formData.name}
-                  onChange={handleChange}
-                  icon={<UserRound className="h-4 w-4" />}
-                  placeholder={
-                    isLoading ? "Loading students..." : "Select student"
-                  }
-                  options={studentUniqueName}
-                  disabled={isLoading || isUploading}
-                />
-
-                <SelectField
-                  label="Class"
-                  name="admission"
-                  value={formData.admission}
-                  onChange={handleChange}
-                  icon={<BookOpen className="h-4 w-4" />}
-                  placeholder={
-                    formData.name ? "Select class" : "Select student first"
-                  }
-                  options={availableClasses}
-                  disabled={!formData.name || isUploading}
-                />
-
-                <SelectField
-                  label="Roll Number"
-                  name="roll"
-                  value={formData.roll}
-                  onChange={handleChange}
-                  icon={<Users className="h-4 w-4" />}
-                  placeholder={
-                    formData.admission ? "Select roll" : "Select class first"
-                  }
-                  options={availableRolls}
-                  disabled={!formData.admission || isUploading}
-                />
+            <div className="mt-4 overflow-hidden rounded-xl border border-slate-200">
+              <div className="grid grid-cols-[1fr_7rem_3rem] gap-4 border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <span>Subject</span>
+                <span className="text-right">Marks</span>
+                <span className="text-center">Grade</span>
               </div>
 
-              {selectedStudent && (
-                <div className="mt-5 rounded-2xl border border-emerald-100 bg-emerald-50/70 p-4">
-                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-100 text-emerald-600">
-                        <CheckCircle2 className="h-5 w-5" />
-                      </div>
+              <div className="divide-y divide-slate-100">
+                {SUBJECTS.map((subject) => (
+                  <SubjectRow
+                    key={subject.marks}
+                    label={subject.label}
+                    marksName={subject.marks}
+                    marksValue={formData[subject.marks]}
+                    gradeValue={formData[subject.grade]}
+                    disabled={isUploading}
+                    onChange={handleChange}
+                  />
+                ))}
+              </div>
+            </div>
+          </section>
 
-                      <div>
-                        <p className="text-xs font-semibold uppercase tracking-wide text-emerald-600">
-                          Selected Student
-                        </p>
+          {/* RESULT */}
 
-                        <p className="font-bold text-slate-800">
-                          {selectedStudent.name}
-                        </p>
-                      </div>
-                    </div>
+          <section className="border-t border-slate-200 p-5 sm:p-6">
+            <h2 className="text-sm font-semibold text-slate-900">Result</h2>
 
-                    <div className="flex flex-wrap gap-2">
-                      <InfoBadge
-                        label="Class"
-                        value={String(selectedStudent.admission ?? "—")}
-                      />
+            <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
+              <ResultStat
+                label="Total"
+                value={result.completed ? String(result.total) : "–"}
+                suffix={result.isComplete ? "/ 500" : undefined}
+              />
+              <ResultStat
+                label="Average"
+                value={result.completed ? result.average.toFixed(2) : "–"}
+              />
+              <ResultStat
+                label="GPA"
+                value={result.isComplete ? result.point.toFixed(2) : "–"}
+              />
+              <ResultStat
+                label="Grade"
+                value={result.isComplete ? result.grade : "–"}
+                tone={result.isComplete && result.hasFailed ? "fail" : "default"}
+              />
+            </dl>
 
-                      <InfoBadge
-                        label="Roll"
-                        value={String(selectedStudent.roll ?? "—")}
-                      />
+            {result.isComplete && result.hasFailed && (
+              <p className="mt-4 text-sm text-rose-600">
+                One or more subjects are below 33 marks.
+              </p>
+            )}
+          </section>
 
-                      {findImportedStudent(
-                        formData.name,
-                        formData.admission,
-                        formData.roll,
-                      ) && <InfoBadge label="Import" value="Marks Loaded" />}
-                    </div>
-                  </div>
-                </div>
+          {/* ACTIONS */}
+
+          <div className="flex flex-col-reverse gap-3 border-t border-slate-200 bg-slate-50 px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
+            <button
+              type="button"
+              onClick={handleReset}
+              disabled={busy}
+              className={`inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-5 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+            >
+              <RotateCcw size={15} aria-hidden="true" />
+              Reset
+            </button>
+
+            <button
+              type="submit"
+              disabled={busy || isLoading || !result.isComplete || !selectedStudent}
+              className={`inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS_RING}`}
+            >
+              {isUploading ? (
+                <>
+                  <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                  Uploading…
+                </>
+              ) : (
+                <>
+                  <Save size={16} aria-hidden="true" />
+                  Upload result
+                </>
               )}
-            </div>
-          </div>
-
-          {/* ====================================================
-              SUBJECT RESULTS
-          ==================================================== */}
-
-          <div className="mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div className="border-b border-slate-200 bg-gradient-to-r from-indigo-50 via-white to-sky-50 px-5 py-5 sm:px-6">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white">
-                  <BookOpen className="h-5 w-5" />
-                </div>
-
-                <div>
-                  <h2 className="font-bold text-slate-800">Subject Results</h2>
-
-                  <p className="text-xs text-slate-500">
-                    Marks can be imported automatically or entered manually.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-5 p-5 sm:p-6 lg:grid-cols-3">
-              <SubjectCard
-                title="Bangla"
-                icon="বাং"
-                description="Bangla Language"
-                marksName="banglaMarks"
-                gradeName="banglaGrade"
-                marksValue={formData.banglaMarks}
-                gradeValue={formData.banglaGrade}
-                onChange={handleChange}
-                disabled={isUploading}
-              />
-
-              <SubjectCard
-                title="English"
-                icon="EN"
-                description="English Language"
-                marksName="englishMarks"
-                gradeName="englishGrade"
-                marksValue={formData.englishMarks}
-                gradeValue={formData.englishGrade}
-                onChange={handleChange}
-                disabled={isUploading}
-              />
-
-              <SubjectCard
-                title="Mathematics"
-                icon="∑"
-                description="Mathematics"
-                marksName="mathematicsMarks"
-                gradeName="mathematicsGrade"
-                marksValue={formData.mathematicsMarks}
-                gradeValue={formData.mathematicsGrade}
-                onChange={handleChange}
-                disabled={isUploading}
-              />
-
-              <SubjectCard
-                title="Science"
-                icon="⚗"
-                description="General Science"
-                marksName="scienceMarks"
-                gradeName="scienceGrade"
-                marksValue={formData.scienceMarks}
-                gradeValue={formData.scienceGrade}
-                onChange={handleChange}
-                disabled={isUploading}
-              />
-
-              <SubjectCard
-                title="Religious Studies"
-                icon="★"
-                description="Religious Education"
-                marksName="religiousMarks"
-                gradeName="religiousGrade"
-                marksValue={formData.religiousMarks}
-                gradeValue={formData.religiousGrade}
-                onChange={handleChange}
-                disabled={isUploading}
-              />
-            </div>
-          </div>
-
-          {/* ====================================================
-              FINAL RESULT
-          ==================================================== */}
-
-          <div className="mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div className="border-b border-slate-200 bg-gradient-to-r from-amber-50 via-white to-emerald-50 px-5 py-5 sm:px-6">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500 text-white">
-                  <Award className="h-5 w-5" />
-                </div>
-
-                <div>
-                  <h2 className="font-bold text-slate-800">Final Result</h2>
-
-                  <p className="text-xs text-slate-500">
-                    Automatically calculated from subject marks.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="p-5 sm:p-6">
-              <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <SummaryCard
-                  label="Total Marks"
-                  value={String(finalResult.total)}
-                  suffix={finalResult.isComplete ? "/ 500" : ""}
-                  icon={<BookOpen className="h-4 w-4" />}
-                  variant="slate"
-                />
-
-                <SummaryCard
-                  label="Average Marks"
-                  value={
-                    finalResult.average ? finalResult.average.toFixed(2) : "—"
-                  }
-                  icon={<Star className="h-4 w-4" />}
-                  variant="sky"
-                />
-
-                <SummaryCard
-                  label="Subjects Completed"
-                  value={String(finalResult.completedSubjects)}
-                  suffix="/ 5"
-                  icon={<CheckCircle2 className="h-4 w-4" />}
-                  variant="indigo"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-                {/* GPA */}
-
-                <div>
-                  <label className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">
-                    <Star className="h-4 w-4 text-amber-500" />
-                    Grade Point
-                  </label>
-
-                  <div className="flex h-14 items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-4">
-                    <span className="text-xs font-semibold text-amber-600">
-                      GPA
-                    </span>
-
-                    <span className="text-2xl font-extrabold text-amber-700">
-                      {finalResult.isComplete
-                        ? finalResult.point.toFixed(2)
-                        : "—"}
-                    </span>
-                  </div>
-                </div>
-
-                {/* GRADE */}
-
-                <div>
-                  <label className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">
-                    <Award className="h-4 w-4 text-emerald-500" />
-                    Overall Grade
-                  </label>
-
-                  <div
-                    className={`flex h-14 items-center justify-between rounded-xl border px-4 ${finalResult.grade === "F"
-                      ? "border-red-200 bg-red-50"
-                      : "border-emerald-200 bg-emerald-50"
-                      }`}>
-                    <span className="text-xs font-semibold text-slate-500">
-                      FINAL GRADE
-                    </span>
-
-                    <span
-                      className={`text-2xl font-extrabold ${finalResult.grade === "F"
-                        ? "text-red-700"
-                        : "text-emerald-700"
-                        }`}>
-                      {finalResult.isComplete ? finalResult.grade : "—"}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div
-                className={`mt-5 flex items-center gap-3 rounded-xl border p-4 ${finalResult.isComplete
-                  ? finalResult.hasFailed
-                    ? "border-red-100 bg-red-50"
-                    : "border-emerald-100 bg-emerald-50"
-                  : "border-amber-100 bg-amber-50"
-                  }`}>
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white">
-                  {finalResult.isComplete ? (
-                    <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-                  ) : (
-                    <Star className="h-5 w-5 text-amber-600" />
-                  )}
-                </div>
-
-                <div>
-                  <p className="text-sm font-bold text-slate-700">
-                    {finalResult.isComplete
-                      ? finalResult.hasFailed
-                        ? "Student has failed"
-                        : "Final result is ready"
-                      : "Enter all subject marks"}
-                  </p>
-
-                  <p className="text-xs text-slate-500">
-                    {finalResult.isComplete
-                      ? `GPA ${finalResult.point.toFixed(2)} • Grade ${finalResult.grade
-                      }`
-                      : "GPA and overall grade will be calculated automatically."}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* ====================================================
-              ACTION BAR
-          ==================================================== */}
-
-          <div className="sticky bottom-3 z-20 rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-xl backdrop-blur sm:p-5">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="hidden sm:block">
-                <p className="text-sm font-semibold text-slate-700">
-                  Ready to upload result?
-                </p>
-
-                <p className="text-xs text-slate-400">
-                  Imported marks and final result are calculated automatically.
-                </p>
-              </div>
-
-              <div className="flex w-full gap-3 sm:w-auto">
-                <button
-                  type="button"
-                  onClick={handleReset}
-                  disabled={isUploading || isImporting}
-                  className="flex h-11 flex-1 items-center justify-center gap-2 border border-slate-300 bg-white px-5 text-sm font-bold text-slate-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none">
-                  <RotateCcw className="h-4 w-4" />
-                  Reset
-                </button>
-
-                <button
-                  type="submit"
-                  disabled={
-                    isUploading ||
-                    isLoading ||
-                    isImporting ||
-                    !finalResult.isComplete
-                  }
-                  className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-600 to-indigo-600 px-7 text-sm font-bold text-white shadow-lg shadow-sky-500/20 transition hover:from-sky-700 hover:to-indigo-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none">
-                  {isUploading ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Uploading...
-                    </>
-                  ) : (
-                    <>
-                      <Save className="h-4 w-4" />
-                      Upload Result
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
+            </button>
           </div>
         </form>
       </div>
     </div>
-  );
-};
-
-/* ================================================================
-   SELECT FIELD
-================================================================ */
-
-interface SelectFieldProps {
-  label: string;
-  name: string;
-  value: string;
-  placeholder: string;
-  options: any[];
-  icon: React.ReactNode;
-  disabled?: boolean;
-  onChange: (
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
-  ) => void;
-}
-
-const SelectField = ({
-  label,
-  name,
-  value,
-  placeholder,
-  options,
-  icon,
-  disabled,
-  onChange,
-}: SelectFieldProps) => {
-  return (
-    <div className="w-full">
-      <label className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">
-        <span className="text-sky-500">{icon}</span>
-        {label}
-      </label>
-
-      <div className="relative">
-        <select
-          name={name}
-          value={value}
-          onChange={onChange}
-          disabled={disabled}
-          className="h-12 w-full appearance-none border border-slate-300 bg-white px-4 pr-10 text-sm font-medium text-slate-700 outline-none transition hover:border-slate-300 focus:border-sky-500 focus:ring-4 focus:ring-sky-500/10 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400">
-          <option value="">{placeholder}</option>
-
-          {options.map((option, index) => (
-            <option
-              key={`${name}-${String(option)}-${index}`}
-              value={String(option)}>
-              {String(option)}
-            </option>
-          ))}
-        </select>
-
-        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-      </div>
-    </div>
-  );
-};
-
-/* ================================================================
-   SUBJECT CARD
-================================================================ */
-
-interface SubjectCardProps {
-  title: string;
-  icon: string;
-  description: string;
-  marksName: string;
-  gradeName: string;
-  marksValue: string;
-  gradeValue: string;
-  disabled?: boolean;
-  onChange: (
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
-  ) => void;
-}
-
-const SubjectCard = ({
-  title,
-  icon,
-  description,
-  marksName,
-  gradeName,
-  marksValue,
-  gradeValue,
-  disabled,
-  onChange,
-}: SubjectCardProps) => {
-  return (
-    <div className="group rounded-2xl border border-slate-200 bg-slate-50/70 p-4 transition hover:border-sky-200 hover:bg-sky-50/30 hover:shadow-sm">
-      <div className="mb-4 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-sm font-extrabold text-sky-600 shadow-sm ring-1 ring-slate-200">
-            {icon}
-          </div>
-
-          <div>
-            <h3 className="text-sm font-bold text-slate-800">{title}</h3>
-
-            <p className="text-[11px] text-slate-400">{description}</p>
-          </div>
-        </div>
-
-        <BookOpen className="h-4 w-4 text-slate-300 transition group-hover:text-sky-400" />
-      </div>
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {/* MARKS */}
-
-        <div>
-          <label className="mb-2 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Marks
-          </label>
-
-          <input
-            type="text"
-            name={marksName}
-            value={marksValue}
-            onChange={onChange}
-            placeholder="0 - 100"
-            inputMode="numeric"
-            autoComplete="off"
-            disabled={disabled}
-            className="h-12 w-full rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 outline-none transition placeholder:text-slate-300 hover:border-slate-300 focus:border-sky-500 focus:ring-4 focus:ring-sky-500/10 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
-          />
-        </div>
-
-        {/* GRADE */}
-
-        <div>
-          <label className="mb-2 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Auto Grade
-          </label>
-
-          <div
-            className={`flex h-12 items-center justify-between rounded-xl border px-4 ${gradeValue === "F"
-              ? "border-red-200 bg-red-50"
-              : gradeValue
-                ? "border-emerald-200 bg-emerald-50"
-                : "border-slate-200 bg-slate-100"
-              }`}>
-            <span className="text-xs text-slate-400">Grade</span>
-
-            <span
-              className={`text-base font-extrabold ${gradeValue === "F"
-                ? "text-red-600"
-                : gradeValue
-                  ? "text-emerald-600"
-                  : "text-slate-300"
-                }`}>
-              {gradeValue || "—"}
-            </span>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-/* ================================================================
-   SUMMARY CARD
-================================================================ */
-
-interface SummaryCardProps {
-  label: string;
-  value: string;
-  suffix?: string;
-  icon: React.ReactNode;
-  variant: "slate" | "sky" | "indigo";
-}
-
-const SummaryCard = ({
-  label,
-  value,
-  suffix,
-  icon,
-  variant,
-}: SummaryCardProps) => {
-  const styles = {
-    slate: {
-      wrapper: "border-slate-200 bg-slate-50",
-      icon: "bg-white text-slate-500",
-      label: "text-slate-400",
-      value: "text-slate-800",
-    },
-
-    sky: {
-      wrapper: "border-sky-100 bg-sky-50",
-      icon: "bg-white text-sky-500",
-      label: "text-sky-500",
-      value: "text-sky-700",
-    },
-
-    indigo: {
-      wrapper: "border-indigo-100 bg-indigo-50",
-      icon: "bg-white text-indigo-500",
-      label: "text-indigo-500",
-      value: "text-indigo-700",
-    },
-  };
-
-  const current = styles[variant];
-
-  return (
-    <div className={`rounded-xl border p-4 ${current.wrapper}`}>
-      <div className="flex items-center justify-between">
-        <p
-          className={`text-[10px] font-bold uppercase tracking-wider ${current.label}`}>
-          {label}
-        </p>
-
-        <div
-          className={`flex h-8 w-8 items-center justify-center rounded-lg ${current.icon}`}>
-          {icon}
-        </div>
-      </div>
-
-      <p className={`mt-2 text-2xl font-extrabold ${current.value}`}>
-        {value}
-
-        {suffix && (
-          <span className="ml-1 text-sm font-medium opacity-50">{suffix}</span>
-        )}
-      </p>
-    </div>
-  );
-};
-
-/* ================================================================
-   INFO BADGE
-================================================================ */
-
-const InfoBadge = ({ label, value }: { label: string; value: string }) => {
-  return (
-    <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-100 bg-white px-3 py-1.5 text-xs">
-      <span className="font-semibold text-slate-400">{label}:</span>
-
-      <span className="font-bold text-emerald-700">{value}</span>
-    </span>
   );
 };
 

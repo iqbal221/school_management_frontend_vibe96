@@ -1,24 +1,20 @@
 
 "use client";
 
-import { useMemo, useState } from "react";
-import {
-  CalendarDays,
-  Check,
-  RefreshCw,
-  Save,
-  UserCheck,
-  Users,
-} from "lucide-react";
+import { useMemo, useState, type ChangeEvent } from "react";
+import { Check, RefreshCw } from "lucide-react";
 import { toast } from "react-toastify";
-
 import {
   useCreateTeacherAttendanceMutation,
   useGetTeacherAttendanceQuery,
 } from "@/redux/api/attendance/teacherAttendanceApi";
 import { useTeachersQuery } from "@/redux/api/teacherApi";
 
-type ManualStatus = "Present" | "Absent";
+// --------------------------------------------------
+// Constants & types
+// --------------------------------------------------
+
+type ManualStatus = "PRESENT" | "ABSENT";
 
 interface Teacher {
   id: string | number;
@@ -32,7 +28,6 @@ interface Teacher {
 }
 
 interface AttendanceRecord {
-  id?: string;
   teacherId?: string | number;
   teacher?: { id?: string | number };
   attendanceDate: string | Date;
@@ -40,53 +35,82 @@ interface AttendanceRecord {
   method?: string;
 }
 
-const getLocalDate = () => {
-  const today = new Date();
-  const year = today.getFullYear();
-  const month = String(today.getMonth() + 1).padStart(2, "0");
-  const day = String(today.getDate()).padStart(2, "0");
+const FOCUS_RING =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2";
 
-  return `${year}-${month}-${day}`;
+const CONTROL_CLASS =
+  "h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 transition-colors hover:border-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400";
+
+// --------------------------------------------------
+// Helpers
+// --------------------------------------------------
+
+const pad = (value: number) => String(value).padStart(2, "0");
+
+// Local calendar date. toISOString() returns UTC, which can be the previous day.
+const getLocalDate = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 };
 
-// Avoid timezone shifting when the API returns an ISO date string.
+// Reads the date without timezone shifting when the API returns an ISO string.
 const getDateKey = (value?: string | Date) => {
   if (!value) return "";
 
   if (typeof value === "string") {
     const datePart = value.slice(0, 10);
-
-    if (/^\d{4}-\d{2}-\d{2}$/.test(datePart)) {
-      return datePart;
-    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(datePart)) return datePart;
   }
 
-  const parsedDate = new Date(value);
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return "";
 
-  if (Number.isNaN(parsedDate.getTime())) return "";
-
-  const year = parsedDate.getFullYear();
-  const month = String(parsedDate.getMonth() + 1).padStart(2, "0");
-  const day = String(parsedDate.getDate()).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
+  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())}`;
 };
 
 const getTeacherName = (teacher: Teacher) =>
   teacher.name ||
   teacher.TeacherName ||
-  `${teacher.firstName || ""} ${teacher.lastName || ""}`.trim() ||
-  "Unknown Teacher";
+  `${teacher.firstName ?? ""} ${teacher.lastName ?? ""}`.trim() ||
+  "Unknown teacher";
+
+const formatMethod = (method?: string) =>
+  method ? method.charAt(0) + method.slice(1).toLowerCase() : "";
+
+// --------------------------------------------------
+// Small UI pieces
+// --------------------------------------------------
+
+const StatusBadge = ({ status }: { status: string }) => {
+  const isPresent = status?.toUpperCase() === "PRESENT";
+
+  return (
+    <span
+      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
+        isPresent
+          ? "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200"
+          : "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200"
+      }`}
+    >
+      {isPresent ? "Present" : "Absent"}
+    </span>
+  );
+};
+
+// --------------------------------------------------
+// Page
+// --------------------------------------------------
 
 export default function TeacherAttendancePage() {
-  const [date, setDate] = useState(getLocalDate());
+  const [date, setDate] = useState(getLocalDate);
   const [selectedTeacherId, setSelectedTeacherId] = useState("");
-  const [selectedStatus, setSelectedStatus] = useState<
+  // Unsaved status changes, keyed by teacher id.
+  const [pendingStatus, setPendingStatus] = useState<
     Record<string, ManualStatus>
   >({});
 
   // --------------------------------------------------
-  // TEACHERS API
+  // Data
   // --------------------------------------------------
 
   const {
@@ -95,19 +119,10 @@ export default function TeacherAttendancePage() {
     refetch: refetchTeachers,
   } = useTeachersQuery({});
 
-
-  const teachersData: Teacher[] = useMemo(() => {
+  const teachers: Teacher[] = useMemo(() => {
     if (Array.isArray(teacherResponse)) return teacherResponse;
-
-    return (
-      teacherResponse?.teachers ??
-      []
-    );
+    return teacherResponse?.teachers ?? [];
   }, [teacherResponse]);
-
-  // --------------------------------------------------
-  // ATTENDANCE API
-  // --------------------------------------------------
 
   const {
     data: attendanceResponse,
@@ -118,528 +133,340 @@ export default function TeacherAttendancePage() {
     endDate: `${date}T23:59:59.999`,
   });
 
-  const attendance: AttendanceRecord[] = useMemo(() => {
-    if (Array.isArray(attendanceResponse)) {
-      return attendanceResponse;
-    }
+  const attendance: AttendanceRecord[] = useMemo(
+    () => (Array.isArray(attendanceResponse) ? attendanceResponse : attendanceResponse ?? []),
+    [attendanceResponse],
+  );
 
-    return (
-      attendanceResponse ?? []
-    );
-  }, [attendanceResponse]);
+  const [addTeacherAttendance, { isLoading: saving }] =
+    useCreateTeacherAttendanceMutation();
 
-  // --------------------------------------------------
-  // CREATE ATTENDANCE
-  // --------------------------------------------------
+  // Teachers shown in the table: one when filtered, otherwise all.
+  const visibleTeachers = useMemo(
+    () =>
+      selectedTeacherId
+        ? teachers.filter((t) => String(t.id) === selectedTeacherId)
+        : teachers,
+    [teachers, selectedTeacherId],
+  );
 
-  const [
-    addTeacherAttendance,
-    { isLoading: savingAttendance },
-  ] = useCreateTeacherAttendanceMutation();
-
-  // --------------------------------------------------
-  // TEACHER OPTIONS
-  // --------------------------------------------------
-
-  const teacherOptions = useMemo(() => {
-    return teachersData
-      .filter((teacher) => teacher?.id)
-      .map((teacher) => ({
-        id: String(teacher.id),
-        name: getTeacherName(teacher),
-      }));
-  }, [teachersData]);
-
-  // --------------------------------------------------
-  // SELECTED TEACHERS
-  // Show ALL teachers when no filter is selected.
-  // --------------------------------------------------
-
-  const selectedTeachers = useMemo(() => {
-    if (!selectedTeacherId) return teachersData;
-
-    return teachersData.filter(
-      (teacher) => String(teacher.id) === selectedTeacherId
-    );
-  }, [teachersData, selectedTeacherId]);
-
-  // --------------------------------------------------
-  // FILTER ATTENDANCE BY DATE
-  // --------------------------------------------------
-
-  const selectedDateAttendance = useMemo(() => {
-    return attendance.filter(
-      (item) => getDateKey(item.attendanceDate) === date
-    );
-  }, [attendance, date]);
-
-  // --------------------------------------------------
-  // ATTENDANCE MAP
-  // --------------------------------------------------
-
-  const attendanceMap = useMemo(() => {
+  const attendanceByTeacher = useMemo(() => {
     const map: Record<string, AttendanceRecord> = {};
 
-    selectedDateAttendance.forEach((item) => {
-      const teacherId = item.teacherId ?? item.teacher?.id;
-
-      if (teacherId !== undefined && teacherId !== null) {
-        map[String(teacherId)] = item;
-      }
-    });
+    attendance
+      .filter((item) => getDateKey(item.attendanceDate) === date)
+      .forEach((item) => {
+        const teacherId = item.teacherId ?? item.teacher?.id;
+        if (teacherId !== undefined && teacherId !== null) {
+          map[String(teacherId)] = item;
+        }
+      });
 
     return map;
-  }, [selectedDateAttendance]);
+  }, [attendance, date]);
 
-  // --------------------------------------------------
-  // SUMMARY
-  // --------------------------------------------------
+  const summary = useMemo(() => {
+    let present = 0;
+    let absent = 0;
 
-  const attendanceSummary = useMemo(() => {
-    let Present = 0;
-    let Absent = 0;
-
-    selectedTeachers.forEach((teacher) => {
-      const record = attendanceMap[String(teacher.id)];
-
-      if (record?.status?.toUpperCase() === "PRESENT") {
-        Present++;
-      }
-
-      if (record?.status?.toUpperCase() === "ABSENT") {
-        Absent++;
-      }
+    visibleTeachers.forEach((teacher) => {
+      const status = attendanceByTeacher[String(teacher.id)]?.status?.toUpperCase();
+      if (status === "PRESENT") present++;
+      else if (status === "ABSENT") absent++;
     });
 
-    return { Present, Absent };
-  }, [selectedTeachers, attendanceMap]);
+    return { present, absent };
+  }, [visibleTeachers, attendanceByTeacher]);
+
+  // Saved status wins; otherwise pending change; otherwise Present.
+  const statusFor = (teacher: Teacher): ManualStatus => {
+    const saved = attendanceByTeacher[String(teacher.id)]?.status?.toUpperCase();
+    if (saved === "PRESENT" || saved === "ABSENT") return saved;
+
+    return pendingStatus[String(teacher.id)] ?? "PRESENT";
+  };
 
   // --------------------------------------------------
-  // REFRESH
+  // Actions
   // --------------------------------------------------
+
+  const handleDateChange = (e: ChangeEvent<HTMLInputElement>) => {
+    setDate(e.target.value);
+    setPendingStatus({});
+  };
+
+  const handleTeacherChange = (e: ChangeEvent<HTMLSelectElement>) => {
+    setSelectedTeacherId(e.target.value);
+    setPendingStatus({});
+  };
+
+  const handleStatusChange = (teacherId: string, status: ManualStatus) => {
+    setPendingStatus((prev) => ({ ...prev, [teacherId]: status }));
+  };
 
   const handleRefresh = async () => {
     try {
-      await Promise.all([
-        refetchAttendance(),
-        refetchTeachers(),
-      ]);
-
-      toast.success("Attendance data refreshed.");
+      await Promise.all([refetchAttendance(), refetchTeachers()]);
     } catch (error) {
       console.error("Refresh failed:", error);
-      toast.error("Failed to refresh data.");
+      toast.error("Could not refresh attendance.");
     }
   };
 
-  // --------------------------------------------------
-  // CHANGE STATUS
-  // --------------------------------------------------
-
-  const handleStatusChange = (
-    teacherId: string,
-    status: ManualStatus
-  ) => {
-    setSelectedStatus((previous) => ({
-      ...previous,
-      [teacherId]: status,
-    }));
-  };
-
-  // --------------------------------------------------
-  // SAVE ATTENDANCE
-  // --------------------------------------------------
-
-  const saveAttendance = async (teacherId: string) => {
-    const teacher = teachersData.find(
-      (item) => String(item.id) === teacherId
-    );
-
-    if (!teacher) {
-      toast.error("Teacher not found.");
-      return;
-    }
-
-    const existing = attendanceMap[teacherId];
-
-    if (existing) {
-      toast.error(
-        "Attendance already exists for this teacher and date. Use the update API to change it."
-      );
-      return;
-    }
-
-    const status: ManualStatus =
-      selectedStatus[teacherId] ?? "Present";
+  const saveAttendance = async (teacher: Teacher) => {
+    const teacherId = String(teacher.id);
 
     try {
       await addTeacherAttendance({
-        teacherId: String(teacher.id),
+        teacherId,
         attendanceDate: date,
-        status: status === "Absent" ? "ABSENT" : "PRESENT",
+        status: statusFor(teacher),
         method: "MANUAL",
       }).unwrap();
 
-      setSelectedStatus((previous) => {
-        const updated = { ...previous };
-        delete updated[teacherId];
-        return updated;
-      });
+      toast.success("Attendance saved.");
 
-      toast.success("Teacher attendance saved successfully.");
+      setPendingStatus((prev) => {
+        const next = { ...prev };
+        delete next[teacherId];
+        return next;
+      });
 
       await refetchAttendance();
     } catch (error: any) {
       console.error("Failed to save attendance:", error);
-
-      toast.error(
-        error?.data?.message ||
-        error?.message ||
-        "Failed to save attendance."
-      );
+      toast.error(error?.data?.message || "Could not save attendance.");
     }
   };
 
   // --------------------------------------------------
-  // SAVE SELECTED TEACHER
-  // --------------------------------------------------
-
-  const saveAllAttendance = async () => {
-    if (!selectedTeacherId) {
-      toast.error("Please select a teacher first.");
-      return;
-    }
-
-    await saveAttendance(selectedTeacherId);
-  };
-
-  const handleTeacherChange = (teacherId: string) => {
-    setSelectedTeacherId(teacherId);
-    setSelectedStatus({});
-  };
-
-  // --------------------------------------------------
-  // UI
+  // Page
   // --------------------------------------------------
 
   return (
-    <div className="min-h-screen space-y-6 bg-slate-50 p-6">
+    <div className="min-h-screen w-full bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-7xl space-y-6">
+        {/* HEADER */}
 
-      {/* HEADER */}
-      <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800">
-            Teacher Attendance
-          </h1>
-
-          <p className="mt-1 text-sm text-slate-500">
-            Manage daily teacher attendance.
-          </p>
-        </div>
-
-        <button
-          onClick={handleRefresh}
-          disabled={isFetching || teachersLoading}
-          className="flex items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
-        >
-          <RefreshCw
-            className={`h-4 w-4 ${
-              isFetching || teachersLoading ? "animate-spin" : ""
-            }`}
-          />
-          Refresh
-        </button>
-      </div>
-
-      {/* FILTERS AND SUMMARY */}
-      <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">
-
-          {/* DATE */}
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <label className="mb-2 block text-sm font-medium text-gray-700">
-              Attendance Date
-            </label>
-
-            <div className="flex items-center gap-2 border border-gray-300 bg-white px-3">
-              <CalendarDays className="h-4 w-4 shrink-0 text-gray-500" />
-
-              <input
-                type="date"
-                value={date}
-                onChange={(event) => {
-                  setDate(event.target.value);
-                  setSelectedStatus({});
-                }}
-                className="w-full py-2 text-sm outline-none"
-              />
-            </div>
-          </div>
-
-          {/* TEACHER FILTER */}
-          <div>
-            <label className="mb-2 block text-sm font-medium text-gray-700">
-              Select Teacher
-            </label>
-
-            <select
-              value={selectedTeacherId}
-              onChange={(event) =>
-                handleTeacherChange(event.target.value)
-              }
-              disabled={teachersLoading}
-              className="w-full border border-gray-300 bg-white px-3 py-2 text-sm outline-none"
-            >
-              <option value="">All Teachers</option>
-
-              {teacherOptions.map((teacher) => (
-                <option key={teacher.id} value={teacher.id}>
-                  {teacher.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* PRESENT */}
-          <div className="flex items-center justify-between rounded-lg border border-green-100 bg-green-50 px-4 py-3">
-            <div>
-              <p className="text-sm font-medium text-green-700">
-                Present
-              </p>
-
-              <p className="mt-1 text-2xl font-bold text-green-700">
-                {attendanceSummary.Present}
-              </p>
-            </div>
-
-            <div className="rounded-full bg-white p-3">
-              <UserCheck className="h-5 w-5 text-green-600" />
-            </div>
-          </div>
-
-          {/* ABSENT */}
-          <div className="flex items-center justify-between rounded-lg border border-red-100 bg-red-50 px-4 py-3">
-            <div>
-              <p className="text-sm font-medium text-red-700">
-                Absent
-              </p>
-
-              <p className="mt-1 text-2xl font-bold text-red-700">
-                {attendanceSummary.Absent}
-              </p>
-            </div>
-
-            <div className="rounded-full bg-white p-3">
-              <Users className="h-5 w-5 text-red-600" />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ATTENDANCE TABLE */}
-      <div className="rounded-xl border border-gray-200 bg-white shadow-sm">
-
-        <div className="flex flex-col justify-between gap-3 border-b p-5 md:flex-row md:items-center">
-          <div>
-            <h2 className="text-lg font-semibold text-slate-800">
-              Manual Attendance
-            </h2>
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">
+              Teacher attendance
+            </h1>
+            <p className="mt-1 text-sm text-slate-500">
+              Record daily attendance for teachers.
+            </p>
           </div>
 
           <button
-            onClick={saveAllAttendance}
-            disabled={
-              savingAttendance ||
-              teachersLoading ||
-              !selectedTeacherId ||
-              selectedTeachers.length === 0 ||
-              Boolean(attendanceMap[selectedTeacherId])
-            }
-            className="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            type="button"
+            onClick={handleRefresh}
+            disabled={isFetching || teachersLoading}
+            className={`inline-flex h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
           >
-            <Save className="h-4 w-4" />
-            {savingAttendance ? "Saving..." : "Save Selected Teacher"}
+            <RefreshCw
+              size={15}
+              aria-hidden="true"
+              className={isFetching || teachersLoading ? "animate-spin" : ""}
+            />
+            Refresh
           </button>
-        </div>
+        </header>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          {/* FILTERS */}
 
-            <thead className="border-b bg-gray-50 text-gray-600">
-              <tr>
-                <th className="px-5 py-4">#</th>
-                <th className="px-5 py-4">Teacher</th>
-                <th className="px-5 py-4">Designation</th>
-                <th className="px-5 py-4">Contact</th>
-                <th className="px-5 py-4">Current Status</th>
-                <th className="px-5 py-4">Manual Status</th>
-                <th className="px-5 py-4">Method</th>
-                <th className="px-5 py-4">Action</th>
-              </tr>
-            </thead>
+          <div className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 sm:p-6">
+            <div>
+              <label
+                htmlFor="attendance-date"
+                className="mb-1.5 block text-sm font-medium text-slate-700"
+              >
+                Date
+              </label>
+              <input
+                id="attendance-date"
+                type="date"
+                value={date}
+                onChange={handleDateChange}
+                className={CONTROL_CLASS}
+              />
+            </div>
 
-            <tbody>
-              {teachersLoading ? (
-                <tr>
-                  <td colSpan={8} className="px-5 py-10 text-center text-gray-500">
-                    Loading teachers...
-                  </td>
+            <div>
+              <label
+                htmlFor="attendance-teacher"
+                className="mb-1.5 block text-sm font-medium text-slate-700"
+              >
+                Teacher
+              </label>
+              <select
+                id="attendance-teacher"
+                value={selectedTeacherId}
+                onChange={handleTeacherChange}
+                disabled={teachersLoading}
+                className={CONTROL_CLASS}
+              >
+                <option value="">All teachers</option>
+                {teachers
+                  .filter((teacher) => teacher?.id)
+                  .map((teacher) => (
+                    <option key={String(teacher.id)} value={String(teacher.id)}>
+                      {getTeacherName(teacher)}
+                    </option>
+                  ))}
+              </select>
+            </div>
+          </div>
+
+          {/* TOOLBAR */}
+
+          <div className="border-t border-slate-200 px-5 py-4 sm:px-6">
+            <p className="text-sm text-slate-500">
+              <span className="font-medium text-slate-900">
+                {visibleTeachers.length}{" "}
+                {visibleTeachers.length === 1 ? "teacher" : "teachers"}
+              </span>
+              <span className="mx-2 text-slate-300">·</span>
+              <span className="text-emerald-700">{summary.present} present</span>
+              <span className="mx-2 text-slate-300">·</span>
+              <span className="text-rose-700">{summary.absent} absent</span>
+            </p>
+          </div>
+
+          {/* TABLE */}
+
+          <div className="overflow-x-auto border-t border-slate-200">
+            <table className="w-full min-w-[720px] border-collapse text-left text-sm">
+              <caption className="sr-only">
+                Teacher attendance for the selected date
+              </caption>
+
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50">
+                  <th scope="col" className="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    No.
+                  </th>
+                  <th scope="col" className="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    Teacher
+                  </th>
+                  <th scope="col" className="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    Contact
+                  </th>
+                  <th scope="col" className="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    Saved status
+                  </th>
+                  <th scope="col" className="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    Mark as
+                  </th>
+                  <th scope="col" className="px-5 py-3 text-right">
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
-              ) : selectedTeachers.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="px-5 py-10 text-center text-gray-500">
-                    No teachers found.
-                  </td>
-                </tr>
-              ) : (
-                selectedTeachers.map((teacher, index) => {
-                  const teacherId = String(teacher.id);
-                  const existing = attendanceMap[teacherId];
+              </thead>
 
-                  const status: ManualStatus =
-                    selectedStatus[teacherId] ??
-                    (existing?.status?.toUpperCase() === "ABSENT"
-                      ? "Absent"
-                      : "Present");
+              <tbody className="divide-y divide-slate-100">
+                {teachersLoading ? (
+                  <tr>
+                    <td colSpan={6} className="px-6 py-14 text-center text-sm text-slate-500">
+                      Loading teachers…
+                    </td>
+                  </tr>
+                ) : visibleTeachers.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-6 py-14 text-center text-sm text-slate-500">
+                      No teachers found.
+                    </td>
+                  </tr>
+                ) : (
+                  visibleTeachers.map((teacher, index) => {
+                    const teacherId = String(teacher.id);
+                    const saved = attendanceByTeacher[teacherId];
+                    const contact = teacher.contact || teacher.phone;
 
-                  return (
-                    <tr
-                      key={teacherId}
-                      className="border-b last:border-0 hover:bg-gray-50"
-                    >
-                      <td className="px-5 py-4">{index + 1}</td>
+                    return (
+                      <tr
+                        key={teacherId}
+                        className="transition-colors duration-150 hover:bg-slate-50"
+                      >
+                        <td className="px-5 py-3.5 tabular-nums text-slate-400">
+                          {String(index + 1).padStart(2, "0")}
+                        </td>
 
-                      <td className="px-5 py-4">
-                        <p className="font-medium text-gray-800">
-                          {getTeacherName(teacher)}
-                        </p>
-                      </td>
+                        <td className="px-5 py-3.5">
+                          <p className="font-medium text-slate-900">
+                            {getTeacherName(teacher)}
+                          </p>
+                          {teacher.designation && (
+                            <p className="text-xs text-slate-500">
+                              {teacher.designation}
+                            </p>
+                          )}
+                        </td>
 
-                      <td className="px-5 py-4">
-                        {teacher.designation || "—"}
-                      </td>
+                        <td className="px-5 py-3.5 text-slate-600">
+                          {contact || <span className="text-slate-400">—</span>}
+                        </td>
 
-                      <td className="px-5 py-4">
-                        {teacher.contact || teacher.phone || "—"}
-                      </td>
+                        <td className="px-5 py-3.5">
+                          {saved ? (
+                            <div className="space-y-1">
+                              <StatusBadge status={saved.status} />
+                              {saved.method && (
+                                <p className="text-xs text-slate-400">
+                                  {formatMethod(saved.method)}
+                                </p>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">Not marked</span>
+                          )}
+                        </td>
 
-                      <td className="px-5 py-4">
-                        {existing ? (
-                          <StatusBadge status={existing.status} />
-                        ) : (
-                          <span className="text-gray-400">
-                            Not marked
-                          </span>
-                        )}
-                      </td>
+                        <td className="px-5 py-3.5">
+                          <select
+                            value={statusFor(teacher)}
+                            onChange={(e) =>
+                              handleStatusChange(
+                                teacherId,
+                                e.target.value as ManualStatus,
+                              )
+                            }
+                            disabled={Boolean(saved)}
+                            aria-label={`Attendance for ${getTeacherName(teacher)}`}
+                            className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 transition-colors hover:border-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400"
+                          >
+                            <option value="PRESENT">Present</option>
+                            <option value="ABSENT">Absent</option>
+                          </select>
+                        </td>
 
-                      <td className="px-5 py-4">
-                        <select
-                          value={status}
-                          onChange={(event) =>
-                            handleStatusChange(
-                              teacherId,
-                              event.target.value as ManualStatus
-                            )
-                          }
-                          disabled={Boolean(existing)}
-                          className="rounded-lg border border-gray-200 px-3 py-2 outline-none focus:ring-2 focus:ring-blue-100 disabled:bg-gray-100 disabled:text-gray-500"
-                        >
-                          <option value="Present">Present</option>
-                          <option value="Absent">Absent</option>
-                        </select>
-                      </td>
-
-                      <td className="px-5 py-4">
-                        {existing ? (
-                          <MethodBadge method={existing.method || "MANUAL"} />
-                        ) : (
-                          <MethodBadge method="MANUAL" />
-                        )}
-                      </td>
-
-                      <td className="px-5 py-4">
-                        <button
-                          onClick={() => saveAttendance(teacherId)}
-                          disabled={
-                            savingAttendance ||
-                            Boolean(existing)
-                          }
-                          className="flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          <Check className="h-4 w-4" />
-                          {existing ? "Saved" : "Save"}
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                        <td className="px-5 py-3.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => saveAttendance(teacher)}
+                            disabled={saving || Boolean(saved)}
+                            className={`inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+                          >
+                            {saved ? (
+                              <>
+                                <Check size={14} aria-hidden="true" />
+                                Saved
+                              </>
+                            ) : (
+                              "Save"
+                            )}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
       </div>
     </div>
-  );
-}
-
-// STATUS BADGE
-function StatusBadge({ status }: { status: string }) {
-  const normalizedStatus = status?.toLowerCase();
-
-  const classes: Record<string, string> = {
-    present: "bg-green-100 text-green-700",
-    absent: "bg-red-100 text-red-700",
-    late: "bg-yellow-100 text-yellow-700",
-    leave: "bg-blue-100 text-blue-700",
-  };
-
-  return (
-    <span
-      className={`rounded-full px-3 py-1 text-xs font-medium ${
-        classes[normalizedStatus] ?? "bg-gray-100 text-gray-700"
-      }`}
-    >
-      {status || "Unknown"}
-    </span>
-  );
-}
-
-// METHOD BADGE
-function MethodBadge({ method }: { method: string }) {
-  const config: Record<string, { label: string; className: string }> = {
-    MANUAL: {
-      label: "Manual",
-      className: "bg-gray-100 text-gray-700",
-    },
-    FACE: {
-      label: "Face",
-      className: "bg-purple-100 text-purple-700",
-    },
-    BIOMETRIC: {
-      label: "Biometric",
-      className: "bg-blue-100 text-blue-700",
-    },
-    MOBILE: {
-      label: "Mobile",
-      className: "bg-indigo-100 text-indigo-700",
-    },
-    WEB: {
-      label: "Web",
-      className: "bg-gray-100 text-gray-700",
-    },
-  };
-
-  const item = config[method?.toUpperCase()] ?? {
-    label: method || "Unknown",
-    className: "bg-gray-100 text-gray-700",
-  };
-
-  return (
-    <span
-      className={`rounded-full px-3 py-1 text-xs font-medium ${item.className}`}
-    >
-      {item.label}
-    </span>
   );
 }
