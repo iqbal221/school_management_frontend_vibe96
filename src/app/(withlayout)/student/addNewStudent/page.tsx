@@ -1,9 +1,10 @@
-// 
+
 
 "use client";
 
 import {
   useEffect,
+  useRef,
   useState,
   type ChangeEvent,
   type FormEvent,
@@ -14,22 +15,14 @@ import { toast } from "react-toastify";
 import { ChevronDown, ImageUp, Loader2, Plus, UserRound } from "lucide-react";
 import { useAddStudentWithFormDataMutation } from "@/redux/api/studentApi";
 
-// --------------------------------------------------
-// Constants
-// --------------------------------------------------
+/* =========================================================
+   CONSTANTS
+========================================================= */
 
 const CLASSES = [
-  { value: "One", label: "One" },
-  { value: "Two", label: "Two" },
-  { value: "Three", label: "Three" },
-  { value: "Four", label: "Four" },
-  { value: "Five", label: "Five" },
-  { value: "Six", label: "Six" },
-  { value: "Seven", label: "Seven" },
-  { value: "Eight", label: "Eight" },
-  { value: "Nine", label: "Nine" },
-  { value: "Ten", label: "Ten" },
-];
+  "One", "Two", "Three", "Four", "Five",
+  "Six", "Seven", "Eight", "Nine", "Ten",
+].map((value) => ({ value, label: value }));
 
 const GENDERS = [
   { value: "male", label: "Male" },
@@ -42,7 +35,9 @@ const RELIGIONS = [
   { value: "buddist", label: "Buddhist" },
 ];
 
-const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
+const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map(
+  (value) => ({ value, label: value }),
+);
 
 const ACCEPTED_IMAGE_TYPES = ["image/png", "image/jpeg"];
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -51,19 +46,22 @@ const STUDENTS_HREF = "/student/studentInformation";
 const FOCUS_RING =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2";
 
+// min-w-0 lets grid cells and inputs shrink instead of forcing the card wider.
 const INPUT_CLASS =
-  "h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 transition-colors hover:border-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100";
+  "block h-10 w-full min-w-0 max-w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 transition-colors hover:border-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100";
 
-// Fields chosen from lists or pickers. Kept in state; text fields are read from the form.
-type ControlledDetails = {
-  admission: string;
-  gender: string;
-  religious: string;
-  dateOfBirth: string;
-  bloodGroup: string;
-};
+type SelectOption = { value: string; label: string };
 
-const EMPTY_DETAILS: ControlledDetails = {
+type DetailKey =
+  | "admission"
+  | "gender"
+  | "religious"
+  | "dateOfBirth"
+  | "bloodGroup";
+
+type Details = Record<DetailKey, string>;
+
+const EMPTY_DETAILS: Details = {
   admission: "",
   gender: "",
   religious: "",
@@ -71,42 +69,38 @@ const EMPTY_DETAILS: ControlledDetails = {
   bloodGroup: "",
 };
 
-// --------------------------------------------------
-// Field components
-// --------------------------------------------------
+/* =========================================================
+   FIELD COMPONENTS
+========================================================= */
 
-type FieldProps = {
-  label: string;
-  name: string;
-  type?: string;
-  placeholder?: string;
-  required?: boolean;
-  value?: string;
-  onChange?: (e: ChangeEvent<HTMLInputElement>) => void;
-};
+const RequiredMark = () => (
+  <span className="ml-0.5 text-rose-500" aria-hidden="true">
+    *
+  </span>
+);
 
-const Field = ({
+const TextField = ({
   label,
   name,
   type = "text",
   placeholder,
-  required = false,
   value,
   onChange,
-}: FieldProps) => (
+  required = false,
+}: {
+  label: string;
+  name: string;
+  type?: string;
+  placeholder?: string;
+  value?: string;
+  onChange?: (e: ChangeEvent<HTMLInputElement>) => void;
+  required?: boolean;
+}) => (
   <div className="min-w-0">
-    <label
-      htmlFor={name}
-      className="mb-1.5 block text-sm font-medium text-slate-700"
-    >
+    <label htmlFor={name} className="mb-1.5 block text-sm font-medium text-slate-700">
       {label}
-      {required && (
-        <span className="ml-0.5 text-rose-500" aria-hidden="true">
-          *
-        </span>
-      )}
+      {required && <RequiredMark />}
     </label>
-
     <input
       id={name}
       name={name}
@@ -119,18 +113,6 @@ const Field = ({
   </div>
 );
 
-type SelectOption = { value: string; label: string };
-
-type SelectFieldProps = {
-  label: string;
-  name: string;
-  value: string;
-  onChange: (e: ChangeEvent<HTMLSelectElement>) => void;
-  options: SelectOption[] | string[];
-  placeholder: string;
-  required?: boolean;
-};
-
 const SelectField = ({
   label,
   name,
@@ -139,51 +121,46 @@ const SelectField = ({
   options,
   placeholder,
   required = false,
-}: SelectFieldProps) => {
-  const normalised: SelectOption[] = options.map((option) =>
-    typeof option === "string" ? { value: option, label: option } : option,
-  );
+}: {
+  label: string;
+  name: DetailKey;
+  value: string;
+  onChange: (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => void;
+  options: SelectOption[];
+  placeholder: string;
+  required?: boolean;
+}) => (
+  <div className="min-w-0">
+    <label htmlFor={name} className="mb-1.5 block text-sm font-medium text-slate-700">
+      {label}
+      {required && <RequiredMark />}
+    </label>
 
-  return (
-    <div className="min-w-0">
-      <label
-        htmlFor={name}
-        className="mb-1.5 block text-sm font-medium text-slate-700"
+    <div className="relative">
+      <select
+        id={name}
+        name={name}
+        value={value}
+        onChange={onChange}
+        required={required}
+        className={`${INPUT_CLASS} appearance-none pr-9`}
       >
-        {label}
-        {required && (
-          <span className="ml-0.5 text-rose-500" aria-hidden="true">
-            *
-          </span>
-        )}
-      </label>
+        <option value="">{placeholder}</option>
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
 
-      <div className="relative">
-        <select
-          id={name}
-          name={name}
-          value={value}
-          onChange={onChange}
-          required={required}
-          className={`${INPUT_CLASS} appearance-none pr-9`}
-        >
-          <option value="">{placeholder}</option>
-          {normalised.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-
-        <ChevronDown
-          size={16}
-          aria-hidden="true"
-          className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
-        />
-      </div>
+      <ChevronDown
+        size={16}
+        aria-hidden="true"
+        className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
+      />
     </div>
-  );
-};
+  </div>
+);
 
 const FormSection = ({
   title,
@@ -194,15 +171,15 @@ const FormSection = ({
   children: ReactNode;
   className?: string;
 }) => (
-  <section className={className}>
+  <section className={`min-w-0 ${className}`}>
     <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
     <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2">{children}</div>
   </section>
 );
 
-// --------------------------------------------------
-// Page
-// --------------------------------------------------
+/* =========================================================
+   PAGE
+========================================================= */
 
 const AddStudentPage = () => {
   const router = useRouter();
@@ -210,7 +187,8 @@ const AddStudentPage = () => {
   const [addStudentWithFormData, { isLoading }] =
     useAddStudentWithFormDataMutation();
 
-  const [details, setDetails] = useState<ControlledDetails>(EMPTY_DETAILS);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [details, setDetails] = useState<Details>(EMPTY_DETAILS);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
@@ -221,6 +199,8 @@ const AddStudentPage = () => {
     };
   }, [previewUrl]);
 
+  /* ---------- Handlers ---------- */
+
   const handleDetailChange = (
     e: ChangeEvent<HTMLInputElement | HTMLSelectElement>,
   ) => {
@@ -230,6 +210,8 @@ const AddStudentPage = () => {
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    // Reset so the same file can be picked again after a rejection.
+    e.target.value = "";
     if (!file) return;
 
     if (!ACCEPTED_IMAGE_TYPES.includes(file.type)) {
@@ -290,14 +272,18 @@ const AddStudentPage = () => {
         router.push(STUDENTS_HREF);
       }
     } catch (error) {
-      console.error(error);
+      console.error("Add student error:", error);
       toast.error("Could not add the student. Please try again.");
     }
   };
 
+  /* ---------- Page ---------- */
+
+  // No min-h-screen or h-screen here. The layout's <main> scrolls, and this
+  // content simply makes it taller. pb-16 keeps the footer clear of the edge.
   return (
-    <div className="min-h-screen w-full bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
-      <div className="mx-auto w-full max-w-3xl">
+    <div className="w-full min-w-0 bg-slate-50 px-4 pb-16 pt-6 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-3xl min-w-0">
         <header className="mb-6">
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">
             Add student
@@ -309,13 +295,25 @@ const AddStudentPage = () => {
 
         <form
           onSubmit={handleSubmit}
-          className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+          className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
         >
           <div className="space-y-8 p-6 sm:p-8">
             <FormSection title="Personal">
-              <Field placeholder="e.g. Nusaiba Tasnim" label="Full name" name="name" required />
+              <div className="sm:col-span-2">
+                <TextField
+                  label="Full name"
+                  name="name"
+                  placeholder="e.g. Nusaiba Tasnim"
+                  required
+                />
+              </div>
 
-              <Field placeholder="S-1001" label="Student ID" name="studentIdNumber" required />
+              <TextField
+                label="Student ID"
+                name="studentIdNumber"
+                placeholder="e.g. S-1001"
+                required
+              />
 
               <SelectField
                 label="Class"
@@ -327,7 +325,12 @@ const AddStudentPage = () => {
                 required
               />
 
-              <Field placeholder="e.g. 23" label="Roll number" name="roll" required />
+              <TextField
+                label="Roll number"
+                name="roll"
+                placeholder="e.g. 23"
+                required
+              />
 
               <SelectField
                 label="Gender"
@@ -339,7 +342,7 @@ const AddStudentPage = () => {
                 required
               />
 
-              <Field
+              <TextField
                 label="Date of birth"
                 name="dateOfBirth"
                 type="date"
@@ -370,38 +373,44 @@ const AddStudentPage = () => {
             </FormSection>
 
             <FormSection title="Family" className="border-t border-slate-200 pt-8">
-              <Field placeholder="e.g. Zahed Iqbal" label="Father's name" name="fatherName" required />
-
-              <Field placeholder="e.g. Jarin Tasnim" label="Mother's name" name="motherName" required />
+              <TextField
+                label="Father's name"
+                name="fatherName"
+                placeholder="e.g. Zahed Iqbal"
+                required
+              />
+              <TextField
+                label="Mother's name"
+                name="motherName"
+                placeholder="e.g. Jarin Tasnim"
+                required
+              />
             </FormSection>
 
             <FormSection title="Contact" className="border-t border-slate-200 pt-8">
-              <Field
+              <TextField
                 label="Email"
                 name="email"
                 type="email"
                 placeholder="name@example.com"
                 required
               />
-
-              <Field
+              <TextField
                 label="Contact number"
                 name="contact"
                 type="tel"
                 placeholder="01XXXXXXXXX"
                 required
               />
-
-              <Field
+              <TextField
                 label="Emergency contact"
                 name="emergencyContactNo"
                 type="tel"
                 placeholder="01XXXXXXXXX"
                 required
               />
-
-              <div className="sm:col-span-2">
-                <Field
+              <div className="min-w-0 sm:col-span-2">
+                <TextField
                   label="Address"
                   name="address"
                   placeholder="House, road, area, city"
@@ -411,10 +420,10 @@ const AddStudentPage = () => {
             </FormSection>
 
             {/* PHOTO */}
-
-            <section className="border-t border-slate-200 pt-8">
+            <section className="min-w-0 border-t border-slate-200 pt-8">
               <h2 className="text-sm font-semibold text-slate-900">
-                Photo <span className="font-normal text-rose-500">*</span>
+                Photo
+                <span className="ml-0.5 font-normal text-rose-500">*</span>
               </h2>
 
               <div className="mt-4 flex flex-col gap-5 sm:flex-row sm:items-center">
@@ -436,28 +445,31 @@ const AddStudentPage = () => {
                   )}
                 </div>
 
-                <div className="min-w-0">
-                  <label
-                    htmlFor="student-photo"
+                <div className="min-w-0 flex-1">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
                     className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 ${FOCUS_RING}`}
                   >
                     <ImageUp size={16} aria-hidden="true" />
                     {selectedFile ? "Change photo" : "Upload photo"}
-                  </label>
+                  </button>
 
-                  <p className="mt-2 text-xs text-slate-500">
-                    {selectedFile
-                      ? selectedFile.name
-                      : "JPG or PNG, up to 5 MB"}
+                  <p
+                    className="mt-2 max-w-full truncate text-xs text-slate-500"
+                    title={selectedFile?.name}
+                  >
+                    {selectedFile ? selectedFile.name : "JPG or PNG, up to 5 MB"}
                   </p>
 
                   <input
+                    ref={fileInputRef}
                     id="student-photo"
                     type="file"
                     name="file"
-                    accept="image/png,image/jpeg"
+                    accept={ACCEPTED_IMAGE_TYPES.join(",")}
                     onChange={handleFileChange}
-                    className="sr-only"
+                    className="hidden"
                   />
                 </div>
               </div>
@@ -465,7 +477,6 @@ const AddStudentPage = () => {
           </div>
 
           {/* FOOTER */}
-
           <div className="flex flex-col-reverse gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4 sm:flex-row sm:justify-end sm:px-8">
             <button
               type="button"

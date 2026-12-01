@@ -10,7 +10,6 @@ const screenshots = [
       "Get an overview of important school activities and statistics.",
     image: "/dashboard.png",
     category: "Dashboard",
-    featured: true,
   },
   {
     title: "Student Management",
@@ -23,7 +22,7 @@ const screenshots = [
     title: "Result Management",
     description:
       "Record and review daily student attendance.",
-    image: "/result.png",
+    image: "/attendance.png",
     category: "Result",
   },
   {
@@ -87,7 +86,7 @@ export default function ScreenshotsSection() {
                       ? "100vw"
                       : "(max-width: 768px) 100vw, 50vw"
                   }
-                  className="object-contain object-top transition duration-700 group-hover:scale-[1.02]"
+                  className="h-[200px] object-contain object-top transition duration-700 group-hover:scale-[1.02]"
                 />
 
                 <div className="absolute inset-0 flex items-center justify-center bg-slate-950/0 transition group-hover:bg-slate-950/10">

@@ -135,7 +135,7 @@ const AttendanceCard = ({
       aria-label={`${title} attendance rate`}
     >
       <div
-        className="h-full rounded-full bg-blue-600 transition-all duration-500"
+        className="h-auto rounded-full bg-blue-600 transition-all duration-500"
         style={{ width: `${clampPercentage(percentage)}%` }}
       />
     </div>
@@ -314,7 +314,7 @@ export default function AttendanceDashboardPage() {
   // --------------------------------------------------
 
   return (
-    <div className="min-h-screen w-full bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
+    <div className="min-h-auto w-full bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto w-full max-w-7xl space-y-6">
         {/* HEADER & DATE RANGE */}
 

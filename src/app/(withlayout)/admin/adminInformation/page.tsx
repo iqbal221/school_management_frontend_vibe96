@@ -226,7 +226,7 @@ const AdminDetailsInformation = () => {
   });
 
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
+    <main className="h-auto bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl space-y-6">
         {/* HEADER (screen only) */}
         <div className="print-hidden flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

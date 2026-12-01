@@ -358,7 +358,7 @@ const DateField = ({
           max={max}
           onChange={(e) => onChange(e.target.value)}
           onClick={openPicker}
-          className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+          className="absolute inset-0 h-auto w-full cursor-pointer opacity-0"
         />
       </div>
     </div>
@@ -421,7 +421,7 @@ const StatCard = ({
             aria-valuenow={progressUnavailable ? undefined : progress}
           >
             <div
-              className={`h-full rounded-full ${styles.bar} motion-safe:transition-[width] motion-safe:duration-500`}
+              className={`h-auto rounded-full ${styles.bar} motion-safe:transition-[width] motion-safe:duration-500`}
               style={{
                 width: `${
                   progressUnavailable
@@ -769,7 +769,7 @@ const DashboardPage = () => {
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-6 dark:bg-slate-950 sm:px-6 lg:px-8">
+    <div className="h-auto bg-slate-50 px-4 py-6 dark:bg-slate-950 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl space-y-6">
         {/* HEADER */}
         <header className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
@@ -873,11 +873,11 @@ const DashboardPage = () => {
                       {data.total > 0 && (
                         <>
                           <div
-                            className="h-full bg-emerald-500 motion-safe:transition-[width] motion-safe:duration-500"
+                            className="h-auto bg-emerald-500 motion-safe:transition-[width] motion-safe:duration-500"
                             style={{ width: `${data.percentage}%` }}
                           />
                           <div
-                            className="h-full bg-rose-400"
+                            className="h-auto bg-rose-400"
                             style={{ width: `${100 - data.percentage}%` }}
                           />
                         </>
@@ -942,7 +942,7 @@ const DashboardPage = () => {
           </Panel>
         </div>
       </div>
-    </main>
+    </div>
   );
 };
 

@@ -226,7 +226,7 @@ const SideBarResponsive = () => {
     </svg>
   );
 
- 
+
 
   const ProfileIcon = () => (
     <svg
@@ -305,20 +305,19 @@ const SideBarResponsive = () => {
       ========================= */}
       <aside
         className={`
-          fixed inset-y-0 left-0 z-[80]
-          flex h-[100dvh] w-[min(85vw,18rem)] shrink-0
-          transform transition-transform duration-300 ease-in-out
-          md:sticky md:top-0 md:z-40 md:h-screen md:w-72
-          md:translate-x-0 md:transition-none
-          ${
-            isMobileOpen
-              ? "translate-x-0"
-              : "-translate-x-full md:translate-x-0"
+    fixed inset-y-0 left-0 z-[80]
+    flex h-dvh min-h-0 w-[min(85vw,18rem)] shrink-0
+    transform transition-transform duration-300 ease-in-out
+    md:relative md:inset-auto md:z-40
+    md:h-full md:w-72 md:translate-x-0
+    md:transform-none md:transition-none
+    ${isMobileOpen
+            ? "translate-x-0"
+            : "-translate-x-full md:translate-x-0"
           }
-        `}
+  `}
       >
-        <div className="flex h-full w-full flex-col overflow-hidden border-r border-white/10 bg-gradient-to-b from-[#111827] via-[#172033] to-[#0b1120] shadow-2xl">
-
+        <div className="flex h-full min-h-0 w-full flex-col overflow-hidden border-r border-white/10 bg-gradient-to-b from-[#111827] via-[#172033] to-[#0b1120] shadow-2xl">
           {/* =========================
               Logo / Brand
           ========================= */}
@@ -331,7 +330,7 @@ const SideBarResponsive = () => {
                   src={school_logo}
                   width={200}
                   height={200}
-                  className="h-full w-full rounded-xl object-contain"
+                  className="h-auto w-full rounded-xl object-contain"
                   alt="Bhatiary Adorsho Biddapith"
                   priority
                 />
@@ -387,11 +386,10 @@ const SideBarResponsive = () => {
                 href="/dashboard"
                 onClick={closeSidebar}
                 aria-current={pathname === "/dashboard" ? "page" : undefined}
-                className={`${menuItem} ${
-                  pathname === "/dashboard"
+                className={`${menuItem} ${pathname === "/dashboard"
                     ? "bg-gradient-to-r from-violet-600/20 to-indigo-600/10 text-white ring-1 ring-violet-400/10"
                     : ""
-                }`}
+                  }`}
               >
                 <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-violet-500/15 text-violet-300">
                   <DashboardIcon />
@@ -667,28 +665,28 @@ const SideBarResponsive = () => {
                 </details>
               )}
 
-              
+
 
               {/* Profile */}
               {(UserInfo?.userRole === "super_admin" ||
                 UserInfo?.userRole === "admin") && (
-                <div className="mt-3 border-t border-white/10 pt-3">
-                  <Link
-                    href={
-                      UserInfo?.userRole === "super_admin"
-                        ? "/profile/superAdmin"
-                        : "/profile/admin"
-                    }
-                    onClick={closeSidebar}
-                    className={menuItem}
-                  >
-                    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/5 text-slate-300 transition group-hover:bg-violet-500/15 group-hover:text-violet-300">
-                      <ProfileIcon />
-                    </span>
-                    <span>Profile</span>
-                  </Link>
-                </div>
-              )}
+                  <div className="mt-3 border-t border-white/10 pt-3">
+                    <Link
+                      href={
+                        UserInfo?.userRole === "super_admin"
+                          ? "/profile/superAdmin"
+                          : "/profile/admin"
+                      }
+                      onClick={closeSidebar}
+                      className={menuItem}
+                    >
+                      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/5 text-slate-300 transition group-hover:bg-violet-500/15 group-hover:text-violet-300">
+                        <ProfileIcon />
+                      </span>
+                      <span>Profile</span>
+                    </Link>
+                  </div>
+                )}
             </nav>
           </div>
 

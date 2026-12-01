@@ -289,7 +289,7 @@ const AccountsSummaryPage = () => {
   ====================================================== */
 
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-6 sm:px-6 lg:px-8 print:bg-white print:p-0">
+    <main className="h-auto bg-slate-50 px-4 py-6 sm:px-6 lg:px-8 print:bg-white print:p-0">
       <div className="mx-auto max-w-7xl space-y-6 print:space-y-4">
         {/* HEADER (screen only) */}
         <div className="print-hidden flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

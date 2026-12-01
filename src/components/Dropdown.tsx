@@ -125,10 +125,10 @@ const Dropdown3 = ({ item }: Dropdown3Props) => {
                 width={80}
                 height={80}
                 alt={`${userName} profile`}
-                className="h-full w-full object-cover"
+                className="h-auto w-full object-cover"
               />
             ) : (
-              <div className="flex h-full w-full items-center justify-center text-blue-600">
+              <div className="flex h-auto w-full items-center justify-center text-blue-600">
                 <UserRound size={20} />
               </div>
             )}
@@ -194,10 +194,10 @@ const Dropdown3 = ({ item }: Dropdown3Props) => {
                       width={96}
                       height={96}
                       alt={`${userName} profile`}
-                      className="h-full w-full object-cover"
+                      className="h-auto w-full object-cover"
                     />
                   ) : (
-                    <div className="flex h-full w-full items-center justify-center text-white">
+                    <div className="flex h-auto w-full items-center justify-center text-white">
                       <UserRound size={23} />
                     </div>
                   )}

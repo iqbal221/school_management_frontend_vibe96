@@ -291,7 +291,7 @@ const StudentListByClass = ({
                               height={60}
                               src={student.image[0]}
                               alt={`${student?.name || "Student"} profile`}
-                              className="h-full w-full object-cover"
+                              className="h-auto w-full object-cover"
                             />
                           </div>
                         ) : (

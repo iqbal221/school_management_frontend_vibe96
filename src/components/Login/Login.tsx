@@ -5,20 +5,27 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import {
   ArrowRight,
-  Check,
   Eye,
   EyeOff,
   GraduationCap,
   IdCard,
   Loader2,
   LockKeyhole,
+  Printer,
+  ShieldCheck,
+  Users,
 } from "lucide-react";
 import { toast } from "react-toastify";
 
 import school_image from "../../../public/login_image.jpg";
+import school_logo from "../../../public/school_logo.svg";
 import { storeUserInfo } from "@/service/auth.service";
 import { useUserLoginMutation } from "@/redux/api/authApi";
 import { useUsersQuery } from "@/redux/api/userApi";
+
+/* =========================================================
+   TYPES & CONSTANTS
+========================================================= */
 
 type LoginRole = "super_admin" | "admin";
 
@@ -27,19 +34,35 @@ const DEMO_CREDENTIALS: Record<LoginRole, { userId: string; password: string }> 
   admin: { userId: "A-0001", password: "123456" },
 };
 
-const ROLE_OPTIONS: { value: LoginRole; label: string; description: string }[] = [
-  { value: "super_admin", label: "Super Admin", description: "Full system access" },
-  { value: "admin", label: "Admin", description: "Authorized access" },
+const ROLE_OPTIONS: { value: LoginRole; label: string }[] = [
+  { value: "super_admin", label: "Super Admin" },
+  { value: "admin", label: "Admin" },
 ];
 
-const HIGHLIGHTS = [
-  "Role-based access for administrators",
-  "Students, fees, expenses and revenue in one place",
-  "Printable reports for every module",
+const FEATURES = [
+  {
+    icon: ShieldCheck,
+    title: "Role-based access",
+    text: "Each role sees only the tools it needs.",
+  },
+  {
+    icon: Users,
+    title: "Students and staff",
+    text: "Records for students, teachers and officials in one place.",
+  },
+  {
+    icon: Printer,
+    title: "Printable reports",
+    text: "Attendance, results and accounts ready to print.",
+  },
 ];
 
 const inputClass =
   "block w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-10 text-sm text-slate-800 shadow-sm outline-none transition placeholder:text-slate-400 hover:border-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/15 disabled:bg-slate-100 disabled:text-slate-500";
+
+/* =========================================================
+   PAGE
+========================================================= */
 
 const LoginPage = () => {
   const router = useRouter();
@@ -67,12 +90,11 @@ const LoginPage = () => {
       }
 
       storeUserInfo({ accessToken: res.accessToken });
-      toast.success("Login successful!");
+      toast.success("Signed in successfully.");
       router.replace("/dashboard");
     } catch (err: any) {
       toast.error(
-        err?.data?.message ||
-          "Invalid credentials or unauthorized account.",
+        err?.data?.message || "Invalid credentials or unauthorized account.",
       );
     }
   };
@@ -106,39 +128,64 @@ const LoginPage = () => {
   return (
     <main className="grid min-h-screen bg-slate-50 lg:grid-cols-2">
       {/* BRAND PANEL */}
-      <aside className="relative hidden overflow-hidden bg-slate-900 lg:block">
+      <aside className="relative hidden overflow-hidden bg-slate-900 lg:flex lg:flex-col">
         <Image
           src={school_image}
           alt=""
           fill
           priority
           sizes="50vw"
-          className="object-cover opacity-40"
+          className="object-cover opacity-30"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-900/70 to-slate-900/30" />
+        <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/80 to-slate-900/40" />
 
-        <div className="relative z-10 flex h-full flex-col justify-end p-12 xl:p-16">
-          <div className="mb-auto flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 text-white ring-1 ring-white/20">
-              <GraduationCap size={20} />
+        <div className="relative z-10 flex h-full flex-col p-12 xl:p-16">
+          {/* School identity */}
+          <div className="flex items-center gap-3">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white p-1.5 shadow-lg">
+              <Image
+                src={school_logo}
+                alt=""
+                width={40}
+                height={40}
+                className="h-full w-full object-contain"
+              />
             </div>
-            <span className="text-sm font-semibold text-white">SchoolERP</span>
+            <div>
+              <p className="text-sm font-semibold text-white">
+                Bhatiary Shushu Konon School
+              </p>
+              <p className="text-xs text-slate-400">School Management System</p>
+            </div>
           </div>
 
-          <h2 className="max-w-lg text-4xl font-semibold leading-tight tracking-tight text-white xl:text-5xl">
-            School administration, organised.
-          </h2>
+          {/* Headline */}
+          <div className="my-auto max-w-lg">
+            <h2 className="text-4xl font-semibold leading-tight tracking-tight text-white xl:text-5xl">
+              School administration, organised.
+            </h2>
+            <p className="mt-4 text-base leading-7 text-slate-300">
+              Manage students, staff, attendance, fees and results from one
+              secure system.
+            </p>
+          </div>
 
-          <ul className="mt-8 space-y-3">
-            {HIGHLIGHTS.map((item) => (
+          {/* Features */}
+          <ul className="grid gap-3">
+            {FEATURES.map(({ icon: Icon, title, text }) => (
               <li
-                key={item}
-                className="flex items-center gap-3 text-sm text-slate-200"
+                key={title}
+                className="flex items-start gap-3 rounded-xl border border-white/10 bg-white/5 p-4"
               >
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-500/20 text-blue-300">
-                  <Check size={12} />
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-500/20 text-blue-300">
+                  <Icon size={18} />
                 </span>
-                {item}
+                <div>
+                  <p className="text-sm font-medium text-white">{title}</p>
+                  <p className="mt-0.5 text-xs leading-5 text-slate-400">
+                    {text}
+                  </p>
+                </div>
               </li>
             ))}
           </ul>
@@ -148,12 +195,19 @@ const LoginPage = () => {
       {/* SIGN-IN FORM */}
       <section className="flex items-center justify-center px-5 py-10 sm:px-8 lg:px-12">
         <div className="w-full max-w-sm">
+          {/* Mobile brand (the side panel is hidden below lg) */}
           <div className="mb-8 flex items-center gap-3 lg:hidden">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-white">
-              <GraduationCap size={20} />
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white p-1 ring-1 ring-slate-200">
+              <Image
+                src={school_logo}
+                alt=""
+                width={32}
+                height={32}
+                className="h-full w-full object-contain"
+              />
             </div>
             <span className="text-sm font-semibold text-slate-900">
-              SchoolERP
+              Bhatiary Shushu Konon School
             </span>
           </div>
 
@@ -218,9 +272,7 @@ const LoginPage = () => {
                   name="userId"
                   type="text"
                   autoComplete="username"
-                  placeholder={
-                    isUsersLoading ? "Loading…" : "Enter your user ID"
-                  }
+                  placeholder={isUsersLoading ? "Loading…" : "Enter your user ID"}
                   value={userId}
                   onChange={(e) => setUserId(e.target.value)}
                   disabled={busy}
@@ -290,7 +342,7 @@ const LoginPage = () => {
           </form>
 
           <p className="mt-10 text-center text-xs text-slate-400">
-            © {new Date().getFullYear()} SchoolERP
+            © {new Date().getFullYear()} Bhatiary Shushu Konon School
           </p>
         </div>
       </section>

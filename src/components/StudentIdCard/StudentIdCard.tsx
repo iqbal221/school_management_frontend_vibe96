@@ -161,11 +161,11 @@ const StudentIdCard = ({ studentInfo, componentRef }: StudentIdCardProps) => {
                         src={studentImage}
                         width={180}
                         height={220}
-                        className="h-full w-full object-cover"
+                        className="h-auto w-full object-cover"
                         alt={SInfo.name || "Student"}
                       />
                     ) : (
-                      <div className="flex h-full w-full items-center justify-center text-slate-400">
+                      <div className="flex h-auto w-full items-center justify-center text-slate-400">
                         <svg
                           xmlns="http://www.w3.org/2000/svg"
                           fill="none"

@@ -149,7 +149,7 @@ const MoneyReceiptPage = () => {
   const receiptNumber = receipt.id || receipt._id?.slice(-8) || "–";
 
   return (
-    <div className="min-h-screen w-full bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
+    <div className="h-auto w-full bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto w-full max-w-3xl space-y-6">
         <header className="flex items-end justify-between gap-4">
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">

@@ -327,7 +327,7 @@ const UpdateAdminProfilePage = ({ params }: PageProps) => {
   /* ---------- UI ---------- */
 
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
+    <main className="h-auto bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
       <form onSubmit={handleUpdate} className="mx-auto max-w-6xl">
         {/* HEADER */}
         <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -587,7 +587,7 @@ const UpdateAdminProfilePage = ({ params }: PageProps) => {
                     <img
                       src={profileImage}
                       alt={data?.name || "Profile photo"}
-                      className="h-full w-full object-cover"
+                      className="h-auto w-full object-cover"
                     />
                   ) : (
                     <div className="flex flex-col items-center gap-2 text-slate-400">

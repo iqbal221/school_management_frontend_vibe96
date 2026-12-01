@@ -249,7 +249,7 @@ const StudentMarksheetPage = () => {
       : "Select a student, class and roll to view the marksheet.";
 
   return (
-    <div className="min-h-screen w-full bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
+    <div className="h-auto w-full bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto w-full max-w-6xl space-y-6">
         <header>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">

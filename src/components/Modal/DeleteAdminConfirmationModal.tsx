@@ -19,7 +19,7 @@ const DeleteAdminConfirmationModal = ({
         setShowDeleteModal(false);
       }
     } catch (err) {
-      toast.error("Student Delete Failed");
+      toast.error("Admin Delete Failed");
     }
   };
   return (

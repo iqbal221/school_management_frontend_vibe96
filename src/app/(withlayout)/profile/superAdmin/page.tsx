@@ -394,7 +394,7 @@ const SuperAdminProfilePage = () => {
 
   if (!superAdmin) {
     return (
-      <main className="min-h-screen bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
+      <main className="h-auto bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-5xl rounded-2xl border border-slate-200 bg-white px-6 py-16 text-center shadow-sm">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-slate-100 text-slate-400">
             <CircleUserRound size={24} />
@@ -437,7 +437,7 @@ const SuperAdminProfilePage = () => {
   });
 
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
+    <main className="h-auto bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-5xl space-y-6">
         {/* PAGE HEADER (screen only) */}
         <header className="print-hide flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -516,7 +516,7 @@ const SuperAdminProfilePage = () => {
                     loading="eager"
                     src={photo}
                     alt={superAdmin.name || "Super administrator"}
-                    className="h-full w-full object-cover"
+                    className="h-auto w-full object-cover"
                   />
                 ) : (
                   <UserRound size={36} className="text-slate-300" />

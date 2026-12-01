@@ -225,7 +225,7 @@ const StudentMarksheet = ({
                 width={200}
                 height={200}
                 priority
-                className="h-full w-full object-contain"
+                className="h-auto w-full object-contain"
                 alt="Bhatiary Shishu Kanon School logo"
               />
             </div>
