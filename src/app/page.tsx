@@ -1,15 +1,12 @@
 "use client"
 
 import Navbar from "@/components/landing/Navbar";
-import HeroSection from "@/components/landing/HeroSection";
 import FeaturesSection from "@/components/landing/FeaturesSection";
-import ScreenshotsSection from "@/components/landing/Screenshot";
-import WhyChooseSchoolERP from "@/components/landing/WhyChooseUs";
-import HowItWorks from "@/components/landing/HowItWorks";
-import SecuritySection from "@/components/landing/SecuritySection";
-import FAQSection from "@/components/landing/Faq";
 import Footer from "@/components/landing/Footer";
-import AboutSection from "@/components/landing/About";
+import HeroSection from "@/components/landing/HeroSection";
+import BenefitsSection from "@/components/landing/BenefitsSection";
+import ScreenshotsSection from "@/components/landing/ScreenshotsSection";
+
 
 const HomePage = () => {
   return (
@@ -18,11 +15,7 @@ const HomePage = () => {
       <HeroSection />
       <FeaturesSection />
       <ScreenshotsSection />
-      <AboutSection />
-      <WhyChooseSchoolERP />
-      <HowItWorks />
-      <SecuritySection />
-      <FAQSection />
+      <BenefitsSection/>
       <Footer />
     </main>
   )
