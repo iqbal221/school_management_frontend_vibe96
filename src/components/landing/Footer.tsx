@@ -4,7 +4,7 @@ import { SITE } from "@/lib/site";
 const columns = [
     { title: "Explore", links: [{ label: "Features", href: "#features" }, { label: "Product preview", href: "#screenshots" }, { label: "Benefits", href: "#benefits" }] },
     { title: "Management", links: [{ label: "Students & teachers", href: "#features" }, { label: "Attendance & exams", href: "#features" }, { label: "Fees & finance", href: "#features" }] },
-    { title: "Account", links: [{ label: "Sign in", href: SITE.signInUrl }, { label: "Live Demo", href: SITE.demoUrl, external: true }] },
+    { title: "Account", links: [{ label: "Sign in", href: SITE.signInUrl }, { label: "Live Demo", href: SITE.signInUrl }] },
 ];
 export default function Footer() {
     return <footer className="border-t border-white/10 bg-[#070b15] text-white px-6  sm:px-8"><div className="section-container py-14 sm:py-16"><div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">

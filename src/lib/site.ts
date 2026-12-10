@@ -4,7 +4,7 @@
  */
 export const SITE = {
   name: "SchoolERP",
-  demoUrl: "https://school-erp-school-management-applic.vercel.app/login",
+  demoUrl: "https://schoolerp-school-management-system.vercel.app/login",
   signInUrl: "/login",
   year: 2026,
 } as const;
