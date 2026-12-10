@@ -20,11 +20,7 @@ import LiveDemoButton from "@/components/ui/LiveDemoButton";
 import Button from "@/components/ui/Button";
 import DashboardMock from "./DashboardMock";
 
-const highlights = [
-  "Student & staff records",
-  "Daily attendance",
-  "Fees & finance",
-];
+
 
 const containerVariants: Variants = {
   hidden: {},
@@ -94,10 +90,10 @@ export default function HeroSection() {
 
   const motionSettings = shouldReduceMotion
     ? {
-        initial: false as const,
-        whileInView: undefined,
-        animate: undefined,
-      }
+      initial: false as const,
+      whileInView: undefined,
+      animate: undefined,
+    }
     : {};
 
   return (
@@ -118,10 +114,10 @@ export default function HeroSection() {
           shouldReduceMotion
             ? undefined
             : {
-                x: [0, 45, 0],
-                y: [0, 30, 0],
-                scale: [1, 1.12, 1],
-              }
+              x: [0, 45, 0],
+              y: [0, 30, 0],
+              scale: [1, 1.12, 1],
+            }
         }
         transition={{
           duration: 15,
@@ -137,10 +133,10 @@ export default function HeroSection() {
           shouldReduceMotion
             ? undefined
             : {
-                x: [0, -35, 0],
-                y: [0, 35, 0],
-                scale: [1, 1.15, 1],
-              }
+              x: [0, -35, 0],
+              y: [0, 35, 0],
+              scale: [1, 1.15, 1],
+            }
         }
         transition={{
           duration: 18,
@@ -170,9 +166,9 @@ export default function HeroSection() {
                 shouldReduceMotion
                   ? undefined
                   : {
-                      opacity: [1, 0.45, 1],
-                      scale: [1, 1.3, 1],
-                    }
+                    opacity: [1, 0.45, 1],
+                    scale: [1, 1.3, 1],
+                  }
               }
               transition={{
                 duration: 2,
@@ -243,31 +239,16 @@ export default function HeroSection() {
             variants={fadeUp}
             className="mt-9 flex flex-wrap gap-x-6 gap-y-3 border-t border-white/10 pt-6"
           >
-            {highlights.map((item, index) => (
-              <motion.span
-                key={item}
-                initial={shouldReduceMotion ? false : { opacity: 0, x: -12 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{
-                  duration: 0.5,
-                  delay: shouldReduceMotion ? 0 : 0.8 + index * 0.12,
-                }}
-                className="inline-flex items-center gap-2 text-xs font-semibold text-slate-300 sm:text-sm"
-              >
-                <Check size={15} className="text-emerald-300" />
-                {item}
-              </motion.span>
-            ))}
+            <motion.span
+              initial={shouldReduceMotion ? false : { opacity: 0, x: -12 }}
+              animate={{ opacity: 1, x: 0 }}
+
+              className="inline-flex items-center gap-2 text-xs font-semibold text-slate-300 sm:text-sm"
+            >           
+            </motion.span>
           </motion.div>
 
-          {/* Security note */}
-          <motion.div
-            variants={fadeUp}
-            className="mt-7 flex items-center gap-2 text-xs font-medium text-slate-400"
-          >
-            <ShieldCheck size={15} className="text-cyan-300" />
-            Role-based administrator access
-          </motion.div>
+
         </motion.div>
 
         {/* Right dashboard preview */}
@@ -293,8 +274,8 @@ export default function HeroSection() {
               shouldReduceMotion
                 ? undefined
                 : {
-                    y: [0, -10, 0],
-                  }
+                  y: [0, -10, 0],
+                }
             }
             transition={{
               duration: 6,
@@ -305,9 +286,9 @@ export default function HeroSection() {
               shouldReduceMotion
                 ? undefined
                 : {
-                    rotateY: -2,
-                    rotateX: 2,
-                  }
+                  rotateY: -2,
+                  rotateX: 2,
+                }
             }
             className="relative rounded-[1.55rem] border border-cyan-200/20 bg-[#101a2d] p-2 shadow-[0_30px_100px_rgba(0,0,0,.55)] sm:p-3"
             style={{ transformPerspective: 1200 }}
@@ -315,52 +296,9 @@ export default function HeroSection() {
             <DashboardMock variant="dashboard" />
           </motion.div>
 
-          {/* Floating information card */}
-          <motion.div
-            initial={shouldReduceMotion ? false : { opacity: 0, x: -30, y: 20 }}
-            animate={{ opacity: 1, x: 0, y: 0 }}
-            transition={{
-              duration: 0.8,
-              delay: shouldReduceMotion ? 0 : 1.1,
-            }}
-            className="absolute -bottom-6 -left-3 hidden items-center gap-3 rounded-2xl border border-white/15 bg-[#101b2e] px-4 py-3 shadow-2xl shadow-black/40 sm:flex lg:-left-9"
-          >
-            <motion.span
-              animate={
-                shouldReduceMotion
-                  ? undefined
-                  : {
-                      scale: [1, 1.08, 1],
-                    }
-              }
-              transition={{
-                duration: 3,
-                repeat: Infinity,
-              }}
-              className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-400/15 text-emerald-300"
-            >
-              <ShieldCheck size={20} />
-            </motion.span>
+       
 
-            <span>
-              <span className="block text-xs font-bold text-white">
-                Organized in one place
-              </span>
-              <span className="mt-1 block text-[11px] text-slate-400">
-                A clearer admin workflow
-              </span>
-            </span>
-          </motion.div>
-
-          {/* Caption */}
-          <motion.p
-            initial={shouldReduceMotion ? false : { opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: shouldReduceMotion ? 0 : 1.3 }}
-            className="mt-5 text-center text-[11px] text-slate-500"
-          >
-            Illustrative interface preview · Sample data
-          </motion.p>
+         
         </motion.div>
       </div>
 
