@@ -242,7 +242,7 @@ const StudentInformationPage = () => {
         {/* HEADER */}
 
         <header className="flex items-end justify-between gap-4">
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">
+          <h1 className="text:xl sm:text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">
             Student information
           </h1>
 

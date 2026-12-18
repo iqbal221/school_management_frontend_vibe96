@@ -138,7 +138,7 @@ export default function FeaturesSection() {
   return (
     <section
       id="features"
-      className="section-shell relative isolate overflow-hidden bg-[#0b1323] px-6 py-24 sm:px-10 lg:py-28"
+      className="section-shell relative isolate overflow-hidden bg-[#0b1323] px-6 py-20 sm:px-10 sm:py-28"
     >
       {/* Background atmosphere */}
       <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
@@ -207,7 +207,7 @@ export default function FeaturesSection() {
                 </span>
               </>
             }
-            description="A connected workspace for the everyday academic and administrative work that keeps your institution moving."
+            description="A connected workspace for the everyday academic and useristrative work that keeps your institution moving."
           />
         </motion.div>
 

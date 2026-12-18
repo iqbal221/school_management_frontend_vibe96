@@ -79,14 +79,14 @@ const Dropdown3 = ({ item }: Dropdown3Props) => {
 
   const roleLabel =
     userRole === "super_admin"
-      ? "Super Administrator"
+      ? "Administrator"
       : userRole === "admin"
-        ? "Administrator"
+        ? "User"
         : "User";
 
   const profileImage = item?.profileImage?.[0];
 
-  const userName = item?.name || userInfo?.name || "Administrator";
+  const userName = item?.name || userInfo?.name || "user";
 
   return (
     <div ref={domNode} className="relative">
@@ -232,7 +232,7 @@ const Dropdown3 = ({ item }: Dropdown3Props) => {
           <div className="p-2">
             {/* Profile */}
 
-            {userRole === "super_admin" || userRole === "admin" ? (
+            {userRole === "user" || userRole === "user" ? (
               <DropdownItem
                 label="My Profile"
                 description="View your profile"

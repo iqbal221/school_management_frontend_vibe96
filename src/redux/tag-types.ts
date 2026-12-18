@@ -1,6 +1,6 @@
 export enum tagTypes {
   user = "user",
-  admin = "admin",
+  user = "user",
   student = "student",
   entryFees = "entryFees",
   expense = "expense",
@@ -23,11 +23,14 @@ export enum tagTypes {
   AttendanceDashboard="AttendanceDashboard",
   AttendanceDevice="AttendanceDevice",
   DashboardAttendance="DashboardAttendance",
+  Settings="Settings",
+  Currency="Currency",
+  Language="Language",
 }
 
 export const tagTypesList = [
   tagTypes.user,
-  tagTypes.admin,
+  tagTypes.user,
   tagTypes.student,
   tagTypes.entryFees,
   tagTypes.expense,
@@ -50,4 +53,7 @@ export const tagTypesList = [
   tagTypes.AttendanceDashboard,
   tagTypes.AttendanceDevice,
   tagTypes.DashboardAttendance,
+  tagTypes.Settings,
+  tagTypes.Currency,
+  tagTypes.Language,
 ];

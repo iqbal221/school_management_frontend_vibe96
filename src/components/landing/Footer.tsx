@@ -9,7 +9,7 @@ const columns = [
     { title: "Account", links: [{ label: "Sign in", href: SITE.signInUrl }, { label: "Live Demo", href: SITE.signInUrl }] },
 ];
 export default function Footer() {
-    return <footer className="border-t border-white/10 bg-[#070b15] text-white px-8 sm:px-10">
+    return <footer className="border-t border-white/10 bg-[#070b15] text-white px-6 sm:px-10">
         <div className="section-container py-14 sm:py-16">
             <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
                 <div>
@@ -34,7 +34,7 @@ export default function Footer() {
                     <p className="mt-5 max-w-sm text-sm leading-7 text-slate-400">A centralized school management system for student information, staff records, attendance, examinations and financial activities.
                     </p>
                     <p className="mt-5 inline-flex items-center gap-2 text-xs font-semibold text-slate-400"><ShieldCheck size={15} className="text-cyan-300" />
-                        Smarter school administration
+                        Smarter school useristration
                     </p>
                 </div>
                 {columns.map((col) => <div key={col.title}><h3 className="text-xs font-extrabold uppercase tracking-[.16em] text-slate-200">{col.title}</h3><ul className="mt-5 space-y-3">{col.links.map((link) => <li key={link.label}>{"external" in link && link.external ? <a href={link.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sm text-slate-400 transition hover:text-cyan-200">{link.label}<ArrowUpRight size={13} /></a> : <Link href={link.href} className="text-sm text-slate-400 transition hover:text-cyan-200">{link.label}</Link>}</li>)}</ul></div>)}

@@ -2,8 +2,9 @@
 
 "use client";
 
-import Loader from "@/components/Loader";
+import { Loader } from "@/components/Loader";
 import DeleteRevenueConfirmationModal from "@/components/Modal/DeleteRevenueConfirmationModal";
+import NoDataFound from "@/components/NoDataFound";
 import PrintButton from "@/components/PrintButton";
 import SearchBox from "@/components/SearchBox";
 import {
@@ -62,8 +63,8 @@ const formatDate = (dateValue?: string) => {
 };
 
 const formatRole = (role: string) => {
-  if (role === "super_admin") return "Super Admin";
-  if (role === "admin") return "Admin";
+  if (role === "user") return "Super user";
+  if (role === "user") return "user";
   return role.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 };
 
@@ -271,7 +272,7 @@ const DetailsAllRevenue = () => {
       </button>
     );
 
-    if (userRole === "admin") {
+    if (userRole === "user") {
       return (
         <>
           {approveButton}
@@ -299,7 +300,7 @@ const DetailsAllRevenue = () => {
       );
     }
 
-    if (userRole === "super_admin") {
+    if (userRole === "user") {
       return (
         <>
           {approveButton}
@@ -341,7 +342,7 @@ const DetailsAllRevenue = () => {
         <header className="print-hide flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+              <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900">
                 All Revenue
               </h1>
               <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-inset ring-slate-200">
@@ -461,13 +462,11 @@ const DetailsAllRevenue = () => {
                 <div className="flex h-14 w-14 items-center justify-center rounded-full bg-slate-100 text-slate-400">
                   <Search className="h-6 w-6" />
                 </div>
-                <h2 className="mt-4 text-base font-semibold text-slate-900">
-                  No revenue found
-                </h2>
+               <NoDataFound/>
                 <p className="mt-1 max-w-sm text-sm text-slate-500">
                   {query
                     ? "No records match your search."
-                    : "There are no revenue records yet."}
+                    : <NoDataFound/>}
                 </p>
                 {query && (
                   <button

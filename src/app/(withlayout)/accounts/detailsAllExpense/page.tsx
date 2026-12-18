@@ -6,7 +6,7 @@ import { useMemo, useRef, useState } from "react";
 import { useReactToPrint } from "react-to-print";
 import { toast } from "react-toastify";
 import { CheckCircle2, Clock3, Search, ShieldCheck, Trash2 } from "lucide-react";
-import Loader from "@/components/Loader";
+import { Loader } from "@/components/Loader";
 import DeleteExpenseConfirmationModal from "@/components/Modal/DeleteExpenseConfirmationModal";
 import PrintButton from "@/components/PrintButton";
 import SearchBox from "@/components/SearchBox";
@@ -17,6 +17,7 @@ import {
 } from "@/redux/api/authorizationApi";
 import { useExpensesQuery } from "@/redux/api/expenseApi";
 import { getUserInfo } from "@/service/auth.service";
+import NoDataFound from "@/components/NoDataFound";
 
 // --------------------------------------------------
 // Constants & types
@@ -87,8 +88,8 @@ const formatAmount = (value?: number | string) =>
   })}`;
 
 const formatRole = (role: string) => {
-  if (role === "super_admin") return "Super admin";
-  if (role === "admin") return "Admin";
+  if (role === "user") return "Super user";
+  if (role === "user") return "user";
   return role.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 };
 
@@ -169,7 +170,7 @@ const ExpenseListPage = () => {
   // Actions
   // --------------------------------------------------
 
-  // Admin asks for a delete; super admin deletes directly.
+  // user asks for a delete; super user deletes directly.
   const requestDelete = async (expense: Expense) => {
     try {
       const res = await addAuthorizationData({
@@ -237,7 +238,7 @@ const ExpenseListPage = () => {
       </button>
     );
 
-    if (role === "admin") {
+    if (role === "user") {
       if (pending) return approveButton;
 
       if (approved) {
@@ -249,7 +250,7 @@ const ExpenseListPage = () => {
       return <DeleteButton label="Request delete" onClick={() => requestDelete(expense)} />;
     }
 
-    if (role === "super_admin") {
+    if (role === "user") {
       if (pending) return approveButton;
 
       if (approved) {
@@ -278,7 +279,7 @@ const ExpenseListPage = () => {
 
         <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between print:hidden">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">
+            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">
               Expenses
             </h1>
             <p className="mt-1 text-sm text-slate-500">
@@ -322,7 +323,7 @@ const ExpenseListPage = () => {
               </div>
 
               <p className="mt-4 text-sm text-slate-500">
-                {query ? "No expenses match your search." : "No expenses recorded yet."}
+                {query ? "No expenses match your search." : <NoDataFound/>}
               </p>
             </div>
           ) : (

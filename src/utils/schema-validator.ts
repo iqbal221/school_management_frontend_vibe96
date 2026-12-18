@@ -3,11 +3,11 @@ export const getErrorMessageByPropertyName = (
   propertyPath: string
 ) => {
   // let obj = errors;
-  // let propertyPath = "admin.name.firstName";
-  // let propertyPath = "admin.name.lastName";
+  // let propertyPath = "user.name.firstName";
+  // let propertyPath = "user.name.lastName";
 
   const properties = propertyPath.split(".");
-  // ["admin", "name", "firstName"][("admin", "name", "lastName")];
+  // ["user", "name", "firstName"][("user", "name", "lastName")];
   let value = obj;
 
   for (let prop of properties) {

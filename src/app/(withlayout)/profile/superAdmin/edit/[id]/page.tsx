@@ -1,7 +1,6 @@
 
 "use client";
 
-import Loader from "@/components/Loader";
 import { useUpdateUserMutation, useUserQuery } from "@/redux/api/userApi";
 import { useRouter } from "next/navigation";
 import React, {
@@ -36,6 +35,7 @@ import {
   User,
   VenusAndMars,
 } from "lucide-react";
+import { Loader } from "@/components/Loader";
 
 type IDProps = {
   params: any;

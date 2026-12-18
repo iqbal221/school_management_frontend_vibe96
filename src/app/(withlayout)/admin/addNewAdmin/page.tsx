@@ -98,7 +98,7 @@ const SectionCard = ({
   </section>
 );
 
-const AddNewAdminPage = () => {
+const AddNewuserPage = () => {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -193,9 +193,9 @@ const AddNewAdminPage = () => {
     if (!formSelectData.dateOfBirth)
       return toast.error("Please select date of birth.");
     if (!address) return toast.error("Please enter address.");
-    if (!selectedFile) return toast.error("Please select an admin image.");
+    if (!selectedFile) return toast.error("Please select an user image.");
 
-    const adminObject = {
+    const userObject = {
       name,
       userId,
       role,
@@ -213,23 +213,23 @@ const AddNewAdminPage = () => {
 
     const uploadData = new FormData();
     uploadData.append("file", selectedFile);
-    uploadData.append("data", JSON.stringify(adminObject));
+    uploadData.append("data", JSON.stringify(userObject));
 
     try {
       const res = await addUserWithFormData(uploadData).unwrap();
 
       if (res?.id) {
-        toast.success("Admin created successfully!");
-        router.push("/admin/adminInformation");
+        toast.success("user created successfully!");
+        router.push("/user/userInformation");
       } else {
-        toast.error("Admin creation failed.");
+        toast.error("user creation failed.");
       }
     } catch (error: any) {
-      console.error("Admin creation error:", error);
+      console.error("user creation error:", error);
       toast.error(
         error?.data?.message ||
           error?.message ||
-          "Admin creation failed. Please try again.",
+          "user creation failed. Please try again.",
       );
     }
   };
@@ -249,11 +249,11 @@ const AddNewAdminPage = () => {
               <ArrowLeft size={18} />
             </button>
             <div>
-              <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-                Add New Admin
+              <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900">
+                Add New user
               </h1>
               <p className="mt-0.5 text-sm text-slate-500">
-                Create an administrator account with login access.
+                Create an useristrator account with login access.
               </p>
             </div>
           </div>
@@ -278,7 +278,7 @@ const AddNewAdminPage = () => {
               ) : (
                 <>
                   <Save size={16} />
-                  Create Admin
+                  Create user
                 </>
               )}
             </button>
@@ -290,7 +290,7 @@ const AddNewAdminPage = () => {
           <div className="space-y-6 lg:col-span-2">
             <SectionCard
               title="Account Access"
-              description="Login credentials for the administrator."
+              description="Login credentials for the useristrator."
               icon={<Lock size={18} />}>
               <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                 <Field label="User ID" required>
@@ -306,7 +306,7 @@ const AddNewAdminPage = () => {
                   <input
                     type="text"
                     name="role"
-                    placeholder="e.g. admin"
+                    placeholder="e.g. user"
                     className={inputBase}
                   />
                 </Field>
@@ -359,7 +359,7 @@ const AddNewAdminPage = () => {
                   <input
                     type="email"
                     name="email"
-                    placeholder="admin@example.com"
+                    placeholder="user@example.com"
                     className={`${inputBase} ${withIcon}`}
                   />
                 </Field>
@@ -472,7 +472,7 @@ const AddNewAdminPage = () => {
                   {previewUrl ? (
                     <img
                       src={previewUrl}
-                      alt="Admin preview"
+                      alt="user preview"
                       className="h-auto w-full object-cover"
                     />
                   ) : (
@@ -493,7 +493,7 @@ const AddNewAdminPage = () => {
 
                 <input
                   ref={fileInputRef}
-                  id="admin-image"
+                  id="user-image"
                   type="file"
                   name="file"
                   accept="image/png,image/jpeg,image/jpg"
@@ -529,4 +529,4 @@ const AddNewAdminPage = () => {
   );
 };
 
-export default AddNewAdminPage;
+export default AddNewuserPage;

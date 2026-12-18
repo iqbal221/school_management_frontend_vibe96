@@ -1,4 +1,4 @@
- "use client";
+"use client";
 
 import { useEffect, useRef, useState } from "react";
 import {
@@ -98,11 +98,10 @@ function MiniSidebar({ active }: { active: ScreenId }) {
           return (
             <div
               key={item.id}
-              className={`flex items-center gap-2 rounded-lg px-2 py-2 text-[10px] font-medium ${
-                selected
+              className={`flex items-center gap-2 rounded-lg px-2 py-2 text-[10px] font-medium ${selected
                   ? "bg-cyan-300 font-bold text-slate-950 shadow-lg shadow-cyan-950/20"
                   : "text-slate-300"
-              }`}
+                }`}
             >
               <Icon size={13} />
               <span className="truncate">{item.label}</span>
@@ -115,7 +114,7 @@ function MiniSidebar({ active }: { active: ScreenId }) {
           <BookOpen size={11} /> School workspace
         </div>
         <p className="text-[9px] leading-4 text-slate-400">
-          Manage everyday academic and administrative work.
+          Manage everyday academic and useristrative work.
         </p>
       </div>
     </aside>
@@ -127,7 +126,7 @@ function PreviewTopbar() {
     <div className="flex h-11 items-center justify-between border-b border-slate-200 bg-white px-3 sm:px-4">
       <div className="flex items-center gap-2">
         <span className="h-2 w-2 rounded-full bg-emerald-500" />
-        <span className="text-[9px] font-semibold text-slate-600">School administration</span>
+        <span className="text-[9px] font-semibold text-slate-600">School useristration</span>
       </div>
       <div className="flex items-center gap-2">
         <span className="hidden text-[9px] text-slate-400 sm:inline">Academic workspace</span>
@@ -185,7 +184,7 @@ function DashboardPreview() {
       <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
         <Stat label="Students" value="1,248" note="Enrolled students" tint="blue" />
         <Stat label="Teachers" value="64" note="Teaching staff" tint="violet" />
-        <Stat label="Officials" value="18" note="Administrative staff" tint="green" />
+        <Stat label="Officials" value="18" note="useristrative staff" tint="green" />
         <Stat label="Student attendance" value="94%" note="Present rate this month" tint="amber" />
         <Stat label="Average result" value="86%" note="Academic performance" tint="violet" />
         <Stat label="Fees collected" value="৳ 4.8L" note="Illustrative sample amount" tint="green" />
@@ -422,7 +421,7 @@ export default function ScreenshotsSection() {
     <section
       ref={sectionRef}
       id="screenshots"
-      className="relative isolate overflow-hidden bg-[#080e1c] px-4 py-20 sm:px-6 lg:px-10 lg:py-28"
+      className="relative isolate overflow-hidden bg-[#080e1c]  py-20 px-6 sm:px-10 sm:py-28"
     >
       <div aria-hidden="true" className="pointer-events-none absolute -left-40 top-20 h-96 w-96 rounded-full bg-blue-600/15 blur-[120px]" />
       <div aria-hidden="true" className="pointer-events-none absolute -right-40 bottom-0 h-96 w-96 rounded-full bg-cyan-500/10 blur-[120px]" />
@@ -455,11 +454,10 @@ export default function ScreenshotsSection() {
                   type="button"
                   onClick={() => selectScreen(screen.id)}
                   aria-pressed={selected}
-                  className={`group relative w-full overflow-hidden rounded-2xl border p-4 text-left transition-all duration-300 sm:p-5 ${
-                    selected
+                  className={`group relative w-full overflow-hidden rounded-2xl border p-4 text-left transition-all duration-300 sm:p-5 ${selected
                       ? "border-cyan-300/50 bg-gradient-to-br from-[#172b47] to-[#101d32] shadow-xl shadow-cyan-950/30"
                       : "border-white/10 bg-white/[.035] hover:border-white/20 hover:bg-white/[.07]"
-                  }`}
+                    }`}
                 >
                   <span className="flex items-center gap-3">
                     <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[11px] font-black ${selected ? "bg-cyan-300 text-slate-950" : "bg-white/10 text-slate-300"}`}>
@@ -518,12 +516,7 @@ export default function ScreenshotsSection() {
               <p className="text-xs text-slate-400">
                 <span className="font-semibold text-slate-200">{active.title}</span>
                 <span className="mx-2 text-slate-600">·</span>
-                UI preview based on the supplied project screens
               </p>
-              <div className="flex items-center gap-2 text-[10px] font-semibold text-cyan-200">
-                <span className="h-1.5 w-1.5 rounded-full bg-cyan-300" />
-                Select a screen to preview
-              </div>
             </div>
           </div>
         </div>

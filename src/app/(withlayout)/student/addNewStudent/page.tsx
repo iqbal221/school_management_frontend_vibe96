@@ -282,10 +282,10 @@ const AddStudentPage = () => {
   // No min-h-screen or h-screen here. The layout's <main> scrolls, and this
   // content simply makes it taller. pb-16 keeps the footer clear of the edge.
   return (
-    <div className="w-full min-w-0 bg-slate-50 px-4 pb-16 pt-6 sm:px-6 lg:px-8">
+    <div className="w-full min-w-0 bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto w-full max-w-3xl min-w-0">
         <header className="mb-6">
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">
             Add student
           </h1>
           <p className="mt-1 text-sm text-slate-500">

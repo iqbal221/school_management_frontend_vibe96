@@ -152,7 +152,7 @@ const MoneyReceiptPage = () => {
     <div className="h-auto w-full bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto w-full max-w-3xl space-y-6">
         <header className="flex items-end justify-between gap-4">
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">
             Money receipt
           </h1>
 
@@ -239,7 +239,7 @@ const MoneyReceiptPage = () => {
             </div>
 
             <p className="text-center text-xs text-slate-500 sm:text-right">
-              Created by {userInfo?.id || "Administrator"}
+              Created by {userInfo?.id || "useristrator"}
             </p>
           </footer>
         </article>

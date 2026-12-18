@@ -5,6 +5,7 @@ import Providers from "@/lib/providers";
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import "./globals.css";
+import { LocaleProvider } from "@/components/common/locale-provider";
 
 const inter = Inter({ subsets: ["latin"] });
 

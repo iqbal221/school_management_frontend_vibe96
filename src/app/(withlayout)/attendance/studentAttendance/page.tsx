@@ -293,12 +293,12 @@ export default function StudentAttendancePage() {
   const hasPendingChanges = Object.keys(pendingStatus).length > 0;
 
   return (
-    <main className="-h-auto w-full bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
+    <main className="h-auto w-full bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto w-full max-w-7xl space-y-6">
         {/* HEADER */}
         <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">
+            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">
               Student attendance
             </h1>
             <p className="mt-1 text-sm text-slate-500">

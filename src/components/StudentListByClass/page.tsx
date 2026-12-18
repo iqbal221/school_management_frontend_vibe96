@@ -15,6 +15,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 import DeleteConfirmationModal from "../Modal/DeleteStudentConfirmationModal";
+import { Loader } from "../Loader";
 
 const StudentListByClass = ({
   componentRef,
@@ -56,55 +57,8 @@ const StudentListByClass = ({
 
   if (isLoading) {
     return (
-      <div className="mt-6">
-        {/* CARD 1 SKELETON */}
-        <div className="animate-pulse rounded-2xl border border-slate-200 bg-white p-5 ">
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-4">
-              <div className="h-14 w-14 rounded-2xl bg-slate-200" />
-
-              <div className="space-y-2">
-                <div className="h-3 w-28 rounded bg-slate-200" />
-                <div className="h-6 w-40 rounded bg-slate-200" />
-                <div className="h-3 w-52 rounded bg-slate-100" />
-              </div>
-            </div>
-
-            <div className="h-14 w-32 rounded-xl bg-slate-200" />
-          </div>
-        </div>
-
-        {/* CARD 2 SKELETON */}
-        <div className="animate-pulse rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="border-b border-slate-100 px-5 py-5">
-            <div className="h-5 w-44 rounded bg-slate-200" />
-            <div className="mt-2 h-3 w-64 rounded bg-slate-100" />
-          </div>
-
-          <div className="space-y-4 p-5">
-            {Array.from({ length: 5 }).map((_, index) => (
-              <div
-                key={index}
-                className="flex items-center gap-3 border-b border-slate-100 pb-4">
-                <div className="h-7 w-7 rounded-lg bg-slate-100" />
-                <div className="h-12 w-12 rounded-xl bg-slate-200" />
-
-                <div className="min-w-0 flex-1 space-y-2">
-                  <div className="h-4 w-32 rounded bg-slate-200" />
-                  <div className="h-3 w-20 rounded bg-slate-100" />
-                </div>
-
-                <div className="hidden h-4 w-28 rounded bg-slate-100 sm:block" />
-                <div className="hidden h-4 w-28 rounded bg-slate-100 md:block" />
-
-                <div className="flex gap-2">
-                  <div className="h-8 w-8 rounded-lg bg-slate-100" />
-                  <div className="h-8 w-8 rounded-lg bg-slate-100" />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+      <div className="flex min-h-[70vh] items-center justify-center">
+        <Loader />
       </div>
     );
   }

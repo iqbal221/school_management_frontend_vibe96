@@ -204,7 +204,7 @@ const PaymentHistory = ({ componentRef, paymentHistoryInfo }: any) => {
                                   </Link>
                                 </td>
                                 <td className="px-6 py-4 whitespace-nowrap text-end text-sm font-medium">
-                                  {UserInfo?.userRole === "admin" && (
+                                  {UserInfo?.userRole === "user" && (
                                     <>
                                       {authorization && (
                                         <button className="text-blue-500 shadow-md py-1 px-2 font-medium rounded">
@@ -238,7 +238,7 @@ const PaymentHistory = ({ componentRef, paymentHistoryInfo }: any) => {
                                         )}
                                     </>
                                   )}
-                                  {UserInfo?.userRole === "super_admin" && (
+                                  {UserInfo?.userRole === "user" && (
                                     <>
                                       {authorization && (
                                         <button

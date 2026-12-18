@@ -1,7 +1,7 @@
 
 "use client";
 
-import Loader from "@/components/Loader";
+import { Loader } from "@/components/Loader";
 import DeleteOfficialConfirmationModal from "@/components/Modal/DeleteOfficialConfirmationModal";
 import PrintButton from "@/components/PrintButton";
 import SearchBox from "@/components/SearchBox";
@@ -181,7 +181,6 @@ const OfficialInfoPage = () => {
     return (
       <div className="flex min-h-[70vh] flex-col items-center justify-center gap-3">
         <Loader />
-        <p className="text-sm text-slate-500">Loading officials…</p>
       </div>
     );
   }
@@ -225,7 +224,7 @@ const OfficialInfoPage = () => {
 
         <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">
+            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">
               Officials
             </h1>
             <p className="mt-1 text-sm text-slate-500">

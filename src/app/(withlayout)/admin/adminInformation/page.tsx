@@ -2,7 +2,8 @@
 
 "use client";
 
-import Loader from "@/components/Loader";
+
+import { Loader } from "@/components/Loader";
 import DeleteAdminConfirmationModal from "@/components/Modal/DeleteAdminConfirmationModal";
 import PrintButton from "@/components/PrintButton";
 import { useUsersQuery } from "@/redux/api/userApi";

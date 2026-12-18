@@ -177,7 +177,7 @@ export default function HeroSection() {
               className="flex h-2 w-2 rounded-full bg-emerald-300 shadow-[0_0_12px_rgba(110,231,183,.9)]"
             />
             <Sparkles size={13} />
-            Smarter school administration
+            Smarter school useristration
           </motion.div>
 
           {/* Heading */}

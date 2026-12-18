@@ -1,7 +1,7 @@
 
 "use client";
 
-import Loader from "@/components/Loader";
+import {Loader} from "@/components/Loader";
 import { useUpdateUserMutation, useUserQuery } from "@/redux/api/userApi";
 import { useRouter } from "next/navigation";
 import React, {
@@ -38,15 +38,18 @@ import {
   VenusAndMars,
 } from "lucide-react";
 
-interface PageProps {
-  params: Promise<{ id: string }>;
-}
 
 type FormSelectData = {
   gender: string;
   dateOfBirth: string;
   bloodGroup: string;
   religious: string;
+};
+
+type PageProps = {
+  params: {
+    id: string;
+  };
 };
 
 const inputBase =
@@ -117,8 +120,10 @@ const SectionCard = ({
    PAGE
 ========================================================= */
 
+
 const UpdateAdminProfilePage = ({ params }: PageProps) => {
-  const { id } = use(params);
+  const { id } = params;
+
   const router = useRouter();
 
   const { data, isLoading, isError } = useUserQuery(id);

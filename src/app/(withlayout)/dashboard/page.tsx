@@ -10,8 +10,9 @@ import { useTeachersQuery } from "@/redux/api/teacherApi";
 import { useOfficialsQuery } from "@/redux/api/officialApi";
 import { useEntryFeessQuery } from "@/redux/api/entryFeesApi";
 import { useGetAttendanceDashboardQuery } from "@/redux/api/attendance/attendanceDashboardApi";
-import Loader from "@/components/Loader";
+
 import { ArrowRight, CalendarDays, X } from "lucide-react";
+import { Loader } from "@/components/Loader";
 
 /* =========================================================
    CONSTANTS
@@ -19,6 +20,7 @@ import { ArrowRight, CalendarDays, X } from "lucide-react";
 
 const MARKSHEET_URL = "/resultManagement/studentMarksheet";
 const ATTENDANCE_URL = "/attendance/attendanceDashboard";
+const ADD_STUDENT_URL = "/student/addNewStudent";
 const CURRENCY_SYMBOL = "$";
 
 const SUBJECT_MARK_FIELDS = [
@@ -274,8 +276,8 @@ const WalletIcon = () => (
   </Icon>
 );
 
-const PlusIcon = () => (
-  <Icon>
+const PlusIcon = ({ className = "h-5 w-5" }: { className?: string }) => (
+  <Icon className={className}>
     <path d="M12 5v14M5 12h14" />
   </Icon>
 );
@@ -317,22 +319,21 @@ const DateField = ({
   };
 
   return (
-    <div className="min-w-[10.5rem]">
+    <div className="w-full min-w-0 sm:min-w-[10.5rem]">
       <label
         htmlFor={id}
         className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
       >
         {label}
       </label>
-      <div className="relative flex items-center gap-2.5 rounded-lg border border-slate-300 bg-white px-3 py-2 shadow-sm transition hover:border-slate-400 focus-within:border-blue-500 focus-within:ring-4 focus-within:ring-blue-500/15 dark:border-slate-700 dark:bg-slate-900">
+      <div className="relative flex min-w-0 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 shadow-sm transition hover:border-slate-400 focus-within:border-blue-500 focus-within:ring-4 focus-within:ring-blue-500/15 dark:border-slate-700 dark:bg-slate-900">
         <CalendarDays size={16} className="shrink-0 text-slate-400" />
 
         <span
-          className={`flex-1 text-sm ${
-            value
-              ? "font-medium text-slate-800 dark:text-slate-100"
-              : "text-slate-400"
-          }`}
+          className={`flex-1 text-sm ${value
+            ? "font-medium text-slate-800 dark:text-slate-100"
+            : "text-slate-400"
+            }`}
         >
           {value ? formatDisplayDate(value) : "Select date"}
         </span>
@@ -381,11 +382,11 @@ const StatCard = ({
   return (
     <Link
       href={href}
-      className={`group flex flex-col rounded-xl border border-slate-200 bg-white p-5 transition-colors hover:border-slate-300 hover:bg-slate-50/70 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700 dark:hover:bg-slate-900/60 ${FOCUS_RING}`}
+      className={`group flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-slate-300 hover:bg-slate-50/70 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700 dark:hover:bg-slate-900/60 sm:p-5 ${FOCUS_RING}`}
     >
       <div className="flex items-center justify-between">
         <div
-          className={`flex h-10 w-10 items-center justify-center rounded-lg ${styles.chip}`}
+          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg sm:h-10 sm:w-10 ${styles.chip}`}
         >
           {icon}
         </div>
@@ -395,10 +396,10 @@ const StatCard = ({
       <p className="mt-4 text-sm font-medium text-slate-500 dark:text-slate-400">
         {title}
       </p>
-      <p className="mt-1 text-3xl font-semibold tracking-tight text-slate-900 tabular-nums dark:text-white">
+      <p className="mt-1 break-words text-2xl font-semibold tracking-tight text-slate-900 tabular-nums dark:text-white sm:text-3xl">
         {value}
       </p>
-      <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+      <p className="mt-1 break-words text-xs leading-5 text-slate-500 dark:text-slate-400 sm:text-sm">
         {description}
       </p>
 
@@ -421,13 +422,12 @@ const StatCard = ({
             aria-valuenow={progressUnavailable ? undefined : progress}
           >
             <div
-              className={`h-auto rounded-full ${styles.bar} motion-safe:transition-[width] motion-safe:duration-500`}
+              className={`h-full rounded-full ${styles.bar} motion-safe:transition-[width] motion-safe:duration-500`}
               style={{
-                width: `${
-                  progressUnavailable
-                    ? 0
-                    : Math.min(100, Math.max(0, progress))
-                }%`,
+                width: `${progressUnavailable
+                  ? 0
+                  : Math.min(100, Math.max(0, progress))
+                  }%`,
               }}
             />
           </div>
@@ -453,20 +453,20 @@ const Panel = ({
   <section
     className={`rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 ${className}`}
   >
-    <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 dark:border-slate-800">
-      <div>
+    <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-4 dark:border-slate-800 sm:flex-row sm:items-start sm:justify-between sm:px-5">
+      <div className="min-w-0">
         <h2 className="text-base font-semibold text-slate-900 dark:text-white">
           {title}
         </h2>
         {subtitle && (
-          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
+          <p className="mt-0.5 break-words text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
             {subtitle}
           </p>
         )}
       </div>
-      {action}
+      {action && <div className="w-full shrink-0 sm:w-auto">{action}</div>}
     </div>
-    <div className="p-5">{children}</div>
+    <div className="min-w-0 p-4 sm:p-5">{children}</div>
   </section>
 );
 
@@ -587,8 +587,8 @@ const DashboardPage = () => {
       : totalPossibleMarks === 0
         ? "No marks in this period"
         : `${formatNumber(totalObtainedMarks)} of ${formatNumber(
-            totalPossibleMarks,
-          )} marks · ${formatNumber(resultsInRange.length)} records`;
+          totalPossibleMarks,
+        )} marks · ${formatNumber(resultsInRange.length)} records`;
 
   const performanceLabel =
     totalPossibleMarks === 0
@@ -681,7 +681,7 @@ const DashboardPage = () => {
     {
       title: "Officials",
       value: formatNumber(officialCount),
-      description: "Administrative staff",
+      description: "useristrative staff",
       href: "/instituteInfo/officialInfo",
       icon: <BriefcaseIcon />,
       tone: "emerald",
@@ -729,37 +729,6 @@ const DashboardPage = () => {
     },
   ];
 
-  const quickActions = [
-    {
-      label: "Add student",
-      description: "Register a new student",
-      href: "/student/addNewStudent",
-      icon: <PlusIcon />,
-      tone: "blue" as Tone,
-    },
-    {
-      label: "Add teacher",
-      description: "Create a teacher profile",
-      href: "/instituteInfo/teacherInfo/addNewTeacher",
-      icon: <PlusIcon />,
-      tone: "violet" as Tone,
-    },
-    {
-      label: "Attendance",
-      description: "Review attendance records",
-      href: ATTENDANCE_URL,
-      icon: <CalendarCheckIcon />,
-      tone: "emerald" as Tone,
-    },
-    {
-      label: "Student results",
-      description: "Open student marksheets",
-      href: MARKSHEET_URL,
-      icon: <FileIcon />,
-      tone: "rose" as Tone,
-    },
-  ];
-
   if (studentsLoading || teachersLoading || officialsLoading) {
     return (
       <div className="flex min-h-[70vh] items-center justify-center">
@@ -769,40 +738,35 @@ const DashboardPage = () => {
   }
 
   return (
-    <div className="h-auto bg-slate-50 px-4 py-6 dark:bg-slate-950 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-7xl space-y-6">
+    <div className="min-h-full w-full min-w-0 overflow-x-hidden bg-slate-50 px-3 py-4 dark:bg-slate-950 sm:px-6 sm:py-6 lg:px-8">
+      <div className="mx-auto w-full max-w-7xl min-w-0 space-y-5 sm:space-y-6">
         {/* HEADER */}
-        <header className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white md:text-3xl">
+
+        <header className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0">
+            <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white sm:text-2xl md:text-3xl">
               Dashboard
             </h1>
+
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
               People, attendance, results and fees at a glance.
             </p>
           </div>
 
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <DateField
-              id="dashboard-from"
-              label="From"
-              value={startDate}
-              max={endDate || today}
-              onChange={setStartDate}
-            />
-            <DateField
-              id="dashboard-to"
-              label="To"
-              value={endDate}
-              min={startDate}
-              max={today}
-              onChange={setEndDate}
-            />
-          </div>
+
+          <Link
+            href={ADD_STUDENT_URL}
+            className={`inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-indigo-700 ${FOCUS_RING}`}
+          >
+            <PlusIcon className="h-4 w-4" />
+            Add student
+          </Link>
+
         </header>
 
+
         {/* STAT CARDS */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid min-w-0 grid-cols-1 gap-3 min-[480px]:grid-cols-2 sm:gap-4 xl:grid-cols-3">
           {stats.map((stat) => (
             <StatCard key={stat.title} {...stat} />
           ))}
@@ -816,131 +780,6 @@ const DashboardPage = () => {
             result figures.
           </p>
         )}
-
-        {/* LOWER SECTION */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          {/* ATTENDANCE OVERVIEW */}
-          <Panel
-            className="lg:col-span-2"
-            title="Attendance overview"
-            subtitle={validRange ? periodLabel : "Select a valid date range"}
-            action={
-              attendanceFetching ? (
-                <span className="text-xs text-slate-400" role="status">
-                  Updating…
-                </span>
-              ) : (
-                <Link
-                  href={ATTENDANCE_URL}
-                  className={`inline-flex items-center gap-1 rounded-md text-sm font-medium text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 dark:hover:text-indigo-300 ${FOCUS_RING}`}
-                >
-                  View details
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              )
-            }
-          >
-            {!validRange ? (
-              <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
-                The start date must be on or before the end date, and neither
-                date can be in the future.
-              </div>
-            ) : attendanceError ? (
-              <div className="flex flex-col items-start gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300 sm:flex-row sm:items-center sm:justify-between">
-                <span>Attendance data could not be loaded.</span>
-                <button
-                  type="button"
-                  onClick={() => refetchAttendance()}
-                  className={`rounded-md bg-white px-3 py-1.5 text-sm font-medium text-rose-700 shadow-sm ring-1 ring-rose-200 hover:bg-rose-100 dark:bg-transparent dark:text-rose-300 dark:ring-rose-500/40 ${FOCUS_RING}`}
-                >
-                  Try again
-                </button>
-              </div>
-            ) : (
-              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-                {attendanceRows.map(({ label, data }) => (
-                  <li key={label} className="py-4 first:pt-0 last:pb-0">
-                    <div className="flex items-baseline justify-between">
-                      <span className="text-sm font-medium text-slate-900 dark:text-white">
-                        {label}
-                      </span>
-                      <span className="text-sm font-semibold text-slate-900 tabular-nums dark:text-white">
-                        {data.total > 0 ? `${data.percentage}%` : "No records"}
-                      </span>
-                    </div>
-
-                    <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                      {data.total > 0 && (
-                        <>
-                          <div
-                            className="h-auto bg-emerald-500 motion-safe:transition-[width] motion-safe:duration-500"
-                            style={{ width: `${data.percentage}%` }}
-                          />
-                          <div
-                            className="h-auto bg-rose-400"
-                            style={{ width: `${100 - data.percentage}%` }}
-                          />
-                        </>
-                      )}
-                    </div>
-
-                    <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-                      <div className="flex items-center gap-1.5">
-                        <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                        <dt>Present</dt>
-                        <dd className="font-medium text-slate-700 tabular-nums dark:text-slate-200">
-                          {formatNumber(data.present)}
-                        </dd>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="h-2 w-2 rounded-full bg-rose-400" />
-                        <dt>Absent</dt>
-                        <dd className="font-medium text-slate-700 tabular-nums dark:text-slate-200">
-                          {formatNumber(data.absent)}
-                        </dd>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <dt>Records</dt>
-                        <dd className="font-medium text-slate-700 tabular-nums dark:text-slate-200">
-                          {formatNumber(data.total)}
-                        </dd>
-                      </div>
-                    </dl>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Panel>
-
-          {/* QUICK ACTIONS */}
-          <Panel title="Quick actions" subtitle="Frequently used tools">
-            <ul className="-my-2 divide-y divide-slate-100 dark:divide-slate-800">
-              {quickActions.map((action) => (
-                <li key={action.label}>
-                  <Link
-                    href={action.href}
-                    className={`group -mx-2 flex items-center gap-3 rounded-lg px-2 py-3 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60 ${FOCUS_RING}`}
-                  >
-                    <span
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${TONES[action.tone].chip}`}
-                    >
-                      {action.icon}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-medium text-slate-900 dark:text-white">
-                        {action.label}
-                      </span>
-                      <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
-                        {action.description}
-                      </span>
-                    </span>
-                    <ArrowRight className="h-4 w-4 text-slate-300 transition-colors group-hover:text-slate-500 dark:text-slate-600 dark:group-hover:text-slate-400" />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </Panel>
-        </div>
       </div>
     </div>
   );

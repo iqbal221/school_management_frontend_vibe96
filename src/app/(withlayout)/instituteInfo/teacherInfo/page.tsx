@@ -1,7 +1,7 @@
 
 "use client";
 
-import Loader from "@/components/Loader";
+import { Loader } from "@/components/Loader";
 import DeleteTeacherConfirmationModal from "@/components/Modal/DeleteTeacherConfirmationModal";
 import PrintButton from "@/components/PrintButton";
 import SearchBox from "@/components/SearchBox";
@@ -234,7 +234,6 @@ const TeacherInfoPage = () => {
     return (
       <div className="flex min-h-[70vh] flex-col items-center justify-center gap-3">
         <Loader />
-        <p className="text-sm text-slate-500">Loading teachers…</p>
       </div>
     );
   }
@@ -278,7 +277,7 @@ const TeacherInfoPage = () => {
 
         <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">
+            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">
               Teachers
             </h1>
             <p className="mt-1 text-sm text-slate-500">
@@ -506,24 +505,6 @@ const TeacherInfoPage = () => {
                   ? "Try a different name, designation or contact."
                   : "Add your first teacher to start building the directory."}
               </p>
-
-              {searchTerm ? (
-                <button
-                  type="button"
-                  onClick={() => setSearchTerm("")}
-                  className={`mt-5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 ${FOCUS_RING}`}
-                >
-                  Clear search
-                </button>
-              ) : (
-                <Link
-                  href={ADD_TEACHER_HREF}
-                  className={`mt-5 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-blue-700 ${FOCUS_RING}`}
-                >
-                  <Plus size={16} aria-hidden="true" />
-                  Add teacher
-                </Link>
-              )}
             </div>
           )}
         </section>

@@ -3,8 +3,8 @@ import { useDeleteUserMutation } from "@/redux/api/userApi";
 import React from "react";
 import { toast } from "react-toastify";
 
-const DeleteAdminConfirmationModal = ({
-  deleteAdminId,
+const DeleteuserConfirmationModal = ({
+  deleteuserId,
   showDeleteModal,
   setShowDeleteModal,
 }: any) => {
@@ -12,14 +12,14 @@ const DeleteAdminConfirmationModal = ({
 
   const handleConfirmDelete = async () => {
     try {
-      const res = await deleteUser(deleteAdminId).unwrap();
+      const res = await deleteUser(deleteuserId).unwrap();
       console.log(res);
       if (res.id) {
-        toast.success("Admin Delete Successfully");
+        toast.success("user Delete Successfully");
         setShowDeleteModal(false);
       }
     } catch (err) {
-      toast.error("Admin Delete Failed");
+      toast.error("user Delete Failed");
     }
   };
   return (
@@ -84,4 +84,4 @@ const DeleteAdminConfirmationModal = ({
   );
 };
 
-export default DeleteAdminConfirmationModal;
+export default DeleteuserConfirmationModal;

@@ -3,7 +3,7 @@ import Reveal from "./Reveal";
 
 const stats = [
   { value:"08", label:"Core management areas", note:"From student records to finance", icon:Layers3 },
-  { value:"02", label:"Administrator roles", note:"SUPER_ADMIN and ADMIN", icon:ShieldCheck },
+  { value:"02", label:"useristrator roles", note:"user and user", icon:ShieldCheck },
   { value:"01", label:"Connected workspace", note:"Centralized school operations", icon:Workflow },
 ];
 export default function StatsSection() {

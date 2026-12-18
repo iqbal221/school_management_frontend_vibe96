@@ -13,7 +13,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { useGetAttendanceDashboardQuery } from "@/redux/api/attendance/attendanceDashboardApi";
-import Loader from "@/components/Loader";
+import { Loader } from "@/components/Loader";
 
 // --------------------------------------------------
 // Constants
@@ -319,7 +319,7 @@ export default function AttendanceDashboardPage() {
         {/* HEADER & DATE RANGE */}
 
         <header className="flex flex-col items-center gap-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:flex-row lg:items-end lg:justify-between">
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">
             Attendance
           </h1>
 

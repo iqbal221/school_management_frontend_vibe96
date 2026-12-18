@@ -20,7 +20,7 @@ export type IGenericErrorMessage = {
   message: string;
 };
 
-export interface IAdmin {
+export interface Iuser {
   id: string;
   name: String;
   gender: string;

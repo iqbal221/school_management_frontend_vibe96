@@ -1,7 +1,7 @@
 
 "use client";
 
-import Loader from "@/components/Loader";
+import { Loader } from "@/components/Loader";
 import PrintButton from "@/components/PrintButton";
 import { useEntryFeessQuery } from "@/redux/api/entryFeesApi";
 import { useExpensesQuery } from "@/redux/api/expenseApi";
@@ -294,7 +294,7 @@ const AccountsSummaryPage = () => {
         {/* HEADER (screen only) */}
         <div className="print-hidden flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900">
               Accounts Summary
             </h1>
             <p className="mt-0.5 text-sm text-slate-500">

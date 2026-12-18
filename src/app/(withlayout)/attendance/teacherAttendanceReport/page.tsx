@@ -524,7 +524,7 @@ export default function IndividualTeacherReportPage() {
         {/* HEADER */}
 
         <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">
             Teacher report
           </h1>
 

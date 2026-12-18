@@ -1,6 +1,6 @@
 # SchoolERP – School Management System
 
-SchoolERP is a web-based school management application designed to help schools manage their daily academic and administrative activities from one place.
+SchoolERP is a web-based school management application designed to help schools manage their daily academic and useristrative activities from one place.
 
 The project uses a modern frontend and backend architecture with a REST API and a PostgreSQL database.
 

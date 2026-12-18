@@ -36,7 +36,7 @@ const benefits: {
     icon: Clock3,
     title: "Less repetitive work",
     description:
-      "Simplify routine administration and reduce scattered paperwork.",
+      "Simplify routine useristration and reduce scattered paperwork.",
   },
   {
     icon: Database,
@@ -48,7 +48,7 @@ const benefits: {
     icon: ShieldCheck,
     title: "Role-based access",
     description:
-      "Separate administrator responsibilities with SUPER_ADMIN and ADMIN roles.",
+      "Separate useristrator responsibilities with user and user roles.",
   },
   {
     icon: Users,
@@ -66,7 +66,7 @@ const benefits: {
 
 const promises = [
   "One centralized platform",
-  "Clear administrator roles",
+  "Clear useristrator roles",
   "Organized school records",
 ];
 
@@ -184,7 +184,7 @@ export default function BenefitsSection() {
             icon={Award}
             title={
               <>
-                Make everyday administration{" "}
+                Make everyday useristration{" "}
                 <span className="gradient-text">
                   feel simpler
                 </span>
