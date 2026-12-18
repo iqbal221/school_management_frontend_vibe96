@@ -50,3 +50,14 @@ export const getNewAccessToken = async () => {
     withCredentials: true,
   });
 };
+
+/** Returns the raw access token saved at login, or null. */
+export const getAccessToken = (): string | null => {
+  if (typeof window === "undefined") return null;
+
+  const raw = getFromLocalStorage(tokenKey);
+  if (!raw || raw === "undefined" || raw === "null") return null;
+
+  // Remove accidental quotes from a JSON-stringified value
+  return String(raw).replace(/^"+|"+$/g, "");
+};
