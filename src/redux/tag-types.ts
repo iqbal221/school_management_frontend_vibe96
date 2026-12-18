@@ -1,6 +1,5 @@
 export enum tagTypes {
   user = "user",
-  user = "user",
   student = "student",
   entryFees = "entryFees",
   expense = "expense",
@@ -29,7 +28,6 @@ export enum tagTypes {
 }
 
 export const tagTypesList = [
-  tagTypes.user,
   tagTypes.user,
   tagTypes.student,
   tagTypes.entryFees,
