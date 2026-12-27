@@ -17,6 +17,14 @@ export interface IUserInfo {
   exp?: number;
 }
 
+export const AUTH_CHANGED_EVENT = "auth:changed";
+
+const notifyAuthChanged = () => {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
+  }
+};
+
 export const storeUserInfo = ({ accessToken }: { accessToken: string }) => {
   return storeToLocalStorage(tokenKey, accessToken);
 };
@@ -42,7 +50,7 @@ export const removeUserInfo = (key: string) => {
   return localStorage.removeItem(key);
 };
 
-export const getNewAccessToken = async () => {
+export const refreshAccessToken = async () => {
   return await axiosInstance({
     url: `${getBaseUrl()}/auth/refresh-token`,
     method: "POST",
@@ -51,13 +59,18 @@ export const getNewAccessToken = async () => {
   });
 };
 
-/** Returns the raw access token saved at login, or null. */
 export const getAccessToken = (): string | null => {
   if (typeof window === "undefined") return null;
 
   const raw = getFromLocalStorage(tokenKey);
   if (!raw || raw === "undefined" || raw === "null") return null;
 
-  // Remove accidental quotes from a JSON-stringified value
+  // Remove quotes left behind by JSON.stringify
   return String(raw).replace(/^"+|"+$/g, "");
+};
+
+export const clearAccessToken = () => {
+  if (typeof window === "undefined") return;
+  localStorage.removeItem(tokenKey);
+  notifyAuthChanged();
 };

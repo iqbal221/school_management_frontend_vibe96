@@ -1,66 +1,82 @@
-import { tokenKey } from "@/constants/token-key";
-import { getNewAccessToken } from "@/service/auth.service";
-import { IGenericErrorResponse, ResponseSuccessType } from "@/types/common";
-import {
-  getFromLocalStorage,
-  storeToLocalStorage,
-} from "@/utils/local-storage";
+import axios, {
+  type AxiosError,
+  type AxiosResponse,
+  type InternalAxiosRequestConfig,
+} from "axios";
+import { refreshAccessToken } from "@/helpers/auth/refresh";
+import { getAccessToken } from "@/service/auth.service";
+import type { IGenericErrorResponse } from "@/types/common";
 
-import axios from "axios";
+/** The error body the backend sends. */
+type ErrorBody = {
+  message?: string;
+  statusCode?: number;
+  errorMessages?: { path: string | number; message: string }[];
+};
 
-const instance = axios.create();
-instance.defaults.headers.post["Content-Type"] = "application/json";
-instance.defaults.headers["Accept"] = "application/json";
-instance.defaults.timeout = 60000;
+/** Adds a flag so a request is retried at most once. */
+type RetryableConfig = InternalAxiosRequestConfig & { _retry?: boolean };
 
-// Add a request interceptor
-instance.interceptors.request.use(
-  function (config) {
-    // Do something before request is sent
-    const accessToken = getFromLocalStorage(tokenKey);
+const instance = axios.create({
+  timeout: 60000,
+  headers: { Accept: "application/json" },
+});
 
-    if (accessToken) {
-      config.headers.Authorization = accessToken;
-    }
-    return config;
-  },
-  function (error) {
-    // Do something with request error
-    return Promise.reject(error);
+/* ---------- request: attach the access token ---------- */
+
+instance.interceptors.request.use((config: InternalAxiosRequestConfig) => {
+  const token = getAccessToken();
+  if (token) {
+    config.headers.set("Authorization", `Bearer ${token}`);
   }
-);
 
-// Add a response interceptor
+  // Let the browser set the multipart boundary for FormData
+  const isForm = typeof FormData !== "undefined" && config.data instanceof FormData;
+  if (!isForm && !config.headers.get("Content-Type")) {
+    config.headers.set("Content-Type", "application/json");
+  }
+
+  return config;
+});
+
+/* ---------- response: unwrap success, normalize and reject errors ---------- */
+
 instance.interceptors.response.use(
-  //@ts-ignore
-  function (response) {
-    const responseObject: ResponseSuccessType = {
-      data: response?.data?.data,
-      meta: response?.data?.meta,
-    };
-    return responseObject;
-  },
-  async function (error) {
-    const config = error?.config;
-    if (error?.response?.status === 403 && !config?.sent) {
-      config.sent = true;
-      const response = await getNewAccessToken();
-      const accessToken = response?.data?.accessToken;
+  // Returns { data, meta } instead of a full AxiosResponse, which is what the app expects.
+  // The cast is intentional: the shape differs from AxiosResponse on purpose.
+  ((response: AxiosResponse) => ({
+    data: response.data?.data,
+    meta: response.data?.meta,
+  })) as unknown as (response: AxiosResponse) => AxiosResponse,
 
-      config.headers["Authorization"] = accessToken;
-      storeToLocalStorage(tokenKey, accessToken);
-      return instance(config);
-    } else {
-      const responseObject: IGenericErrorResponse = {
-        statusCode: error?.response?.data?.statusCode || 500,
-        message: error?.response?.data?.message || "Something went wrong",
-        errorMessages: error?.response?.data?.message,
-      };
-      return responseObject;
+  async (error: AxiosError<ErrorBody>) => {
+    const original = error.config as RetryableConfig | undefined;
+    const status = error.response?.status;
+    const isAuthEndpoint = original?.url?.includes("/auth/") ?? false;
+
+    // Expired access token: refresh once, then retry the original request
+    if (status === 401 && original && !original._retry && !isAuthEndpoint) {
+      original._retry = true;
+
+      const freshToken = await refreshAccessToken();
+      if (freshToken) {
+        original.headers.set("Authorization", `Bearer ${freshToken}`);
+        return instance(original);
+      }
     }
 
-    // return Promise.reject(error);
-  }
+    // Reject so callers' catch blocks run and RTK Query receives an error
+    const body = error.response?.data;
+    const message = body?.message ?? error.message ?? "Something went wrong";
+
+    const normalized: IGenericErrorResponse = {
+      statusCode: status ?? 500,
+      message,
+      errorMessages: body?.errorMessages ?? [{ path: "", message }],
+    };
+
+    return Promise.reject(normalized);
+  },
 );
 
 export { instance };

@@ -1,31 +1,45 @@
+"use client";
+
 import { useDeleteRecentNewsMutation } from "@/redux/api/website/home/recentNewsApi";
-import { useDeleteStudentMutation } from "@/redux/api/studentApi";
-import React from "react";
 import { toast } from "react-toastify";
+import { useLocale } from "@/components/common/locale-provider";
+
+// Replaces {name} placeholders, e.g. fill("{item} deleted successfully.", { item: "Recent news" })
+const fill = (template: string, values: Record<string, string | number>) =>
+  Object.entries(values).reduce(
+    (text, [name, value]) => text.split(`{${name}}`).join(String(value)),
+    template,
+  );
 
 const DeleteRecentNewConfirmationModal = ({
   deleteRecentNewId,
   showDeleteModal,
   setShowDeleteModal,
 }: any) => {
+  const { t } = useLocale();
+
   // =========================
   // DELETE NEWS
   // =========================
   const [deleteRecentNews, { isLoading: isDeleting }] =
     useDeleteRecentNewsMutation();
 
+  const itemName = t("deleteModal.item.news");
+
   const handleConfirmDelete = async () => {
     try {
       await deleteRecentNews(deleteRecentNewId).unwrap();
 
-      toast.success("Recent news deleted successfully");
+      toast.success(fill(t("deleteModal.success"), { item: itemName }));
 
       // Close modal
       setShowDeleteModal(false);
     } catch (error) {
       console.error("Delete recent news error:", error);
+      toast.error(fill(t("deleteModal.failed"), { item: itemName }));
     }
   };
+
   return (
     <div>
       <div>
@@ -43,7 +57,9 @@ const DeleteRecentNewConfirmationModal = ({
                       viewBox="0 0 24 24"
                       strokeWidth={1.5}
                       stroke="currentColor"
-                      className="w-14 h-14 text-yellow-500">
+                      className="w-14 h-14 text-yellow-500"
+                      aria-hidden="true"
+                    >
                       <path
                         strokeLinecap="round"
                         strokeLinejoin="round"
@@ -54,24 +70,28 @@ const DeleteRecentNewConfirmationModal = ({
 
                   <div className="p-4 overflow-y-auto text-center">
                     <h3 className="text-3xl font-semibold text-gray-500">
-                      Are you sure ?
+                      {t("deleteModal.title")}
                     </h3>
                     <p className="mt-1 text-sm text-gray-500 dark:text-neutral-400">
-                      You wont be able to revert this
+                      {t("deleteModal.description")}
                     </p>
                   </div>
                   <div className="flex justify-center items-center gap-x-2 py-5 px-4 border-t dark:border-neutral-700">
                     <button
                       onClick={handleConfirmDelete}
                       type="button"
-                      className="py-2 px-3 inline-flex items-center gap-x-2 text-sm font-semibold rounded-lg border border-transparent bg-red-600 text-white hover:bg-blue-700 disabled:opacity-50 disabled:pointer-events-none">
-                      Yes, delete it!
+                      disabled={isDeleting}
+                      className="py-2 px-3 inline-flex items-center gap-x-2 text-sm font-semibold rounded-lg border border-transparent bg-red-600 text-white hover:bg-red-700 disabled:opacity-50 disabled:pointer-events-none"
+                    >
+                      {t("deleteModal.confirm")}
                     </button>
                     <button
                       onClick={() => setShowDeleteModal(false)}
                       type="button"
-                      className="py-2 px-3 inline-flex items-center gap-x-2 text-sm font-medium rounded-lg border border-gray-300 bg-white text-gray-800 shadow-sm hover:bg-gray-50 disabled:opacity-50 disabled:pointer-events-none dark:bg-neutral-900 dark:border-neutral-700 dark:text-white dark:hover:bg-neutral-800">
-                      Cancel
+                      disabled={isDeleting}
+                      className="py-2 px-3 inline-flex items-center gap-x-2 text-sm font-medium rounded-lg border border-gray-300 bg-white text-gray-800 shadow-sm hover:bg-gray-50 disabled:opacity-50 disabled:pointer-events-none dark:bg-neutral-900 dark:border-neutral-700 dark:text-white dark:hover:bg-neutral-800"
+                    >
+                      {t("action.cancel")}
                     </button>
                   </div>
                 </div>

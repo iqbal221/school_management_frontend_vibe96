@@ -1,4 +1,3 @@
-
 "use client";
 
 import Image from "next/image";
@@ -6,6 +5,7 @@ import React, { useMemo } from "react";
 
 import school_logo from "../../../public/school_logo.svg";
 import { useStudentResultQuery } from "@/redux/api/studentApi";
+import { useLocale } from "@/components/common/locale-provider";
 import StudentMarksheetLayout from "./StudentMarksheetLayout";
 
 export interface StudentInfo {
@@ -36,29 +36,44 @@ interface StudentMarksheetProps {
   componentRef?: React.Ref<HTMLDivElement>;
 }
 
+// Stored class values, mapped to their studentInfo.classes.<key> label
+const CLASS_KEYS: Record<string, string> = {
+  One: "one",
+  Two: "two",
+  Three: "three",
+  Four: "four",
+  Five: "five",
+  Six: "six",
+  Seven: "seven",
+  Eight: "eight",
+  Nine: "nine",
+  Ten: "ten",
+};
+
+// Subject labels are dictionary keys, resolved with t() inside the component.
 const subjects = [
   {
-    name: "Bangla",
+    labelKey: "marksheet.subjectBangla",
     marksKey: "banglaMarks",
     gradeKey: "banglaGrade",
   },
   {
-    name: "English",
+    labelKey: "marksheet.subjectEnglish",
     marksKey: "englishMarks",
     gradeKey: "englishGrade",
   },
   {
-    name: "Mathematics",
+    labelKey: "marksheet.subjectMathematics",
     marksKey: "mathematicsMarks",
     gradeKey: "mathematicsGrade",
   },
   {
-    name: "Science",
+    labelKey: "marksheet.subjectScience",
     marksKey: "scienceMarks",
     gradeKey: "scienceGrade",
   },
   {
-    name: "Religious Studies",
+    labelKey: "marksheet.subjectReligious",
     marksKey: "religiousMarks",
     gradeKey: "religiousGrade",
   },
@@ -68,6 +83,8 @@ const StudentMarksheet = ({
   studentInfo,
   componentRef,
 }: StudentMarksheetProps) => {
+  const { t, language } = useLocale();
+
   const selectedStudent = studentInfo?.[0] ?? null;
 
   const query = useMemo(
@@ -80,13 +97,10 @@ const StudentMarksheet = ({
     [],
   );
 
-  const { data, isLoading, isError, refetch } =
-    useStudentResultQuery(query);
+  const { data, isLoading, isError, refetch } = useStudentResultQuery(query);
 
   const studentResults: StudentInfo[] = useMemo(() => {
-    return Array.isArray(data?.studentResult)
-      ? data.studentResult
-      : [];
+    return Array.isArray(data?.studentResult) ? data.studentResult : [];
   }, [data?.studentResult]);
 
   const selectedStudentHasMarks = useMemo(() => {
@@ -112,10 +126,7 @@ const StudentMarksheet = ({
       const resultById = studentResults.find((student) => {
         const resultId = student._id ?? student.id;
 
-        return (
-          resultId != null &&
-          String(resultId) === String(selectedId)
-        );
+        return resultId != null && String(resultId) === String(selectedId);
       });
 
       if (resultById) return resultById;
@@ -134,9 +145,9 @@ const StudentMarksheet = ({
         return (
           studentName === selectedName &&
           String(student.admission ?? "").trim() ===
-          String(selectedStudent.admission ?? "").trim() &&
+            String(selectedStudent.admission ?? "").trim() &&
           String(student.roll ?? "").trim() ===
-          String(selectedStudent.roll ?? "").trim()
+            String(selectedStudent.roll ?? "").trim()
         );
       }) ?? null
     );
@@ -145,16 +156,42 @@ const StudentMarksheet = ({
   const finalStudent = useMemo(() => {
     if (!selectedStudent) return null;
 
-    return selectedStudentHasMarks
-      ? selectedStudent
-      : resultStudent;
+    return selectedStudentHasMarks ? selectedStudent : resultStudent;
   }, [selectedStudent, selectedStudentHasMarks, resultStudent]);
+
+  // Digits follow the language, and decimal places are kept (e.g. "4.50").
+  const formatValue = (value?: string | number | null) => {
+    if (value === undefined || value === null || value === "") return "—";
+
+    const raw = String(value).trim();
+    if (!/^-?\d+(\.\d+)?$/.test(raw)) return raw;
+
+    const decimals = raw.includes(".") ? raw.split(".")[1].length : 0;
+
+    try {
+      return new Intl.NumberFormat(language, {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals,
+      }).format(Number(raw));
+    } catch {
+      return raw;
+    }
+  };
+
+  // Class names are shown in the active language; unknown values pass through.
+  const classDisplay = (value?: string | number | null) => {
+    const raw = value === undefined || value === null ? "" : String(value);
+    const key = CLASS_KEYS[raw];
+
+    if (key) return t(`studentInfo.classes.${key}`);
+    return raw || "—";
+  };
 
   if (!selectedStudent) {
     return (
       <MessageState
-        title="No Student Selected"
-        description="Please select a student, class and roll number first."
+        title={t("marksheet.noSelectionTitle")}
+        description={t("marksheet.noSelectionDescription")}
         type="empty"
       />
     );
@@ -167,8 +204,8 @@ const StudentMarksheet = ({
   if (isError && !selectedStudentHasMarks) {
     return (
       <MessageState
-        title="Unable to Load Result"
-        description="There was a problem loading the student's result. Please try again."
+        title={t("marksheet.errorTitle")}
+        description={t("marksheet.errorDescription")}
         type="error"
         onRetry={() => {
           void refetch();
@@ -180,8 +217,8 @@ const StudentMarksheet = ({
   if (!finalStudent) {
     return (
       <MessageState
-        title="No Result Found"
-        description="No marksheet result was found for the selected student."
+        title={t("marksheet.noResultTitle")}
+        description={t("marksheet.noResultDescription")}
         type="empty"
       />
     );
@@ -226,14 +263,14 @@ const StudentMarksheet = ({
                 height={200}
                 priority
                 className="h-auto w-full object-contain"
-                alt="Bhatiary Shishu Kanon School logo"
+                alt={t("marksheet.logoAlt")}
               />
             </div>
 
-            {/* School name and address */}
+            {/* School name and address (proper nouns, not translated) */}
             <div className="min-w-0 flex-1 text-center">
               <p className="text-[9px] font-bold uppercase tracking-[0.22em] text-indigo-500 sm:text-[10px]">
-                Academic Institution
+                {t("marksheet.academicInstitution")}
               </p>
 
               <h1 className="mt-1 text-base font-extrabold leading-tight text-indigo-950 sm:text-2xl md:text-3xl">
@@ -254,10 +291,8 @@ const StudentMarksheet = ({
 
         {/* COLORFUL MARKSHEET TITLE */}
         <section className="border-b border-sky-100 bg-gradient-to-r from-sky-50 via-white to-indigo-50 px-4 py-5 text-center sm:py-6 print:bg-sky-50">
-
-
           <h2 className="mt-2 text-xl font-extrabold uppercase tracking-[0.1em] text-slate-800 sm:text-2xl">
-            Academic Marksheet
+            {t("marksheet.title")}
           </h2>
         </section>
 
@@ -266,22 +301,22 @@ const StudentMarksheet = ({
           <section className="overflow-hidden rounded-xl border border-indigo-100 bg-white">
             <div className="border-b border-indigo-100 bg-gradient-to-r from-indigo-50 to-sky-50 px-4 py-2.5">
               <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-indigo-700">
-                Student Information
+                {t("marksheet.studentInfo")}
               </p>
             </div>
 
             <div className="grid grid-cols-1 divide-y divide-slate-100 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
               <StudentInfoItem
-                label="Student Name"
+                label={t("marksheet.studentName")}
                 value={finalStudent.name}
               />
               <StudentInfoItem
-                label="Class"
-                value={finalStudent.admission}
+                label={t("marksheet.class")}
+                value={classDisplay(finalStudent.admission)}
               />
               <StudentInfoItem
-                label="Roll Number"
-                value={finalStudent.roll}
+                label={t("marksheet.rollNumber")}
+                value={formatValue(finalStudent.roll)}
               />
             </div>
           </section>
@@ -293,27 +328,27 @@ const StudentMarksheet = ({
                 <thead>
                   <tr className="bg-gradient-to-r from-indigo-100 via-sky-100 to-violet-100">
                     <th className="w-[55px] border-r border-indigo-100 px-3 py-3 text-center text-[11px] font-bold uppercase tracking-wider text-indigo-950">
-                      SL
+                      {t("marksheet.colSerial")}
                     </th>
 
                     <th className="border-r border-indigo-100 px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-indigo-950">
-                      Subject
+                      {t("marksheet.colSubject")}
                     </th>
 
                     <th className="w-[105px] border-r border-indigo-100 px-3 py-3 text-center text-[11px] font-bold uppercase tracking-wider text-indigo-950">
-                      Full Marks
+                      {t("marksheet.colFullMarks")}
                     </th>
 
                     <th className="w-[105px] border-r border-indigo-100 px-3 py-3 text-center text-[11px] font-bold uppercase tracking-wider text-indigo-950">
-                      Marks
+                      {t("marksheet.colMarks")}
                     </th>
 
                     <th className="w-[95px] border-r border-indigo-100 px-3 py-3 text-center text-[11px] font-bold uppercase tracking-wider text-indigo-950">
-                      Grade
+                      {t("marksheet.colGrade")}
                     </th>
 
                     <th className="w-[125px] px-3 py-3 text-center text-[11px] font-bold uppercase tracking-wider text-indigo-950">
-                      Remarks
+                      {t("marksheet.colRemarks")}
                     </th>
                   </tr>
                 </thead>
@@ -321,9 +356,9 @@ const StudentMarksheet = ({
                 <tbody>
                   {subjects.map((subject, index) => (
                     <StudentMarksheetLayout
-                      key={subject.name}
+                      key={subject.labelKey}
                       serial={index + 1}
-                      subName={subject.name}
+                      subName={t(subject.labelKey)}
                       subNum={finalStudent[subject.marksKey]}
                       subGrade={finalStudent[subject.gradeKey]}
                     />
@@ -338,15 +373,15 @@ const StudentMarksheet = ({
             <div className="grid grid-cols-2 divide-x divide-indigo-100">
               <div className="bg-gradient-to-br from-sky-50 to-white">
                 <ResultBox
-                  label="Final CGPA"
-                  value={finalStudent.point}
+                  label={t("marksheet.finalCgpa")}
+                  value={formatValue(finalStudent.point)}
                 />
               </div>
 
               <div className="bg-gradient-to-br from-violet-50 to-white">
                 <ResultBox
-                  label="Final Grade"
-                  value={finalStudent.grade}
+                  label={t("marksheet.finalGrade")}
+                  value={finalStudent.grade ?? "—"}
                 />
               </div>
             </div>
@@ -356,20 +391,22 @@ const StudentMarksheet = ({
           <div className="mt-5 flex justify-center">
             <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs font-bold text-emerald-700">
               <span className="h-2 w-2 rounded-full bg-emerald-500" />
-              Result Completed
+              {t("marksheet.resultCompleted")}
             </div>
           </div>
 
           {/* SIGNATURES */}
           <section className="mt-20 grid grid-cols-3 gap-4 text-center text-[10px] font-semibold text-slate-500 sm:mt-24 sm:text-xs">
-            <Signature label="Result Published Date" />
-            <Signature label="Class Teacher" />
-            <Signature label="Principal" />
+            <Signature label={t("marksheet.publishedDate")} />
+            <Signature label={t("marksheet.classTeacher")} />
+            <Signature label={t("marksheet.principal")} />
           </section>
 
           {/* FOOTER */}
           <footer className="mt-8 border-t border-indigo-100 pt-3 text-center text-[9px] font-medium text-slate-400">
-            This marksheet is issued by Bhatiary Shishu Kanon School.
+            {fill(t("marksheet.footer"), {
+              school: "Bhatiary Shishu Kanon School",
+            })}
           </footer>
         </main>
       </div>
@@ -377,16 +414,20 @@ const StudentMarksheet = ({
   );
 };
 
+// Replaces {name} placeholders, e.g. fill("Page {page}", { page: 1 })
+const fill = (template: string, values: Record<string, string | number>) =>
+  Object.entries(values).reduce(
+    (text, [name, value]) => text.split(`{${name}}`).join(String(value)),
+    template,
+  );
+
 /* STUDENT INFORMATION ITEM */
 interface StudentInfoItemProps {
   label: string;
   value?: string | number;
 }
 
-const StudentInfoItem = ({
-  label,
-  value,
-}: StudentInfoItemProps) => (
+const StudentInfoItem = ({ label, value }: StudentInfoItemProps) => (
   <div className="min-w-0 px-4 py-3.5 sm:px-5">
     <p className="text-[9px] font-bold uppercase tracking-wider text-indigo-400">
       {label}
@@ -425,21 +466,25 @@ const Signature = ({ label }: { label: string }) => (
 );
 
 /* LOADING STATE */
-const LoadingState = () => (
-  <div className="flex min-h-[400px] items-center justify-center bg-white p-8">
-    <div className="text-center">
-      <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-indigo-100 border-t-indigo-600" />
+const LoadingState = () => {
+  const { t } = useLocale();
 
-      <h3 className="mt-4 text-sm font-bold text-slate-700">
-        Loading Marksheet...
-      </h3>
+  return (
+    <div className="flex min-h-[400px] items-center justify-center bg-white p-8">
+      <div className="text-center">
+        <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-indigo-100 border-t-indigo-600" />
 
-      <p className="mt-1 text-xs text-slate-400">
-        Please wait while the result is loading.
-      </p>
+        <h3 className="mt-4 text-sm font-bold text-slate-700">
+          {t("marksheet.loadingTitle")}
+        </h3>
+
+        <p className="mt-1 text-xs text-slate-400">
+          {t("marksheet.loadingDescription")}
+        </p>
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 /* EMPTY AND ERROR STATES */
 interface MessageStateProps {
@@ -454,69 +499,70 @@ const MessageState = ({
   description,
   type = "empty",
   onRetry,
-}: MessageStateProps) => (
-  <div className="flex min-h-[400px] items-center justify-center bg-white p-8">
-    <div className="max-w-md text-center">
-      <div
-        className={`mx-auto flex h-16 w-16 items-center justify-center rounded-2xl ${type === "error"
-            ? "bg-rose-50 text-rose-500"
-            : "bg-indigo-50 text-indigo-400"
+}: MessageStateProps) => {
+  const { t } = useLocale();
+
+  return (
+    <div className="flex min-h-[400px] items-center justify-center bg-white p-8">
+      <div className="max-w-md text-center">
+        <div
+          className={`mx-auto flex h-16 w-16 items-center justify-center rounded-2xl ${
+            type === "error"
+              ? "bg-rose-50 text-rose-500"
+              : "bg-indigo-50 text-indigo-400"
           }`}
-      >
-        {type === "error" ? (
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            fill="none"
-            viewBox="0 0 24 24"
-            strokeWidth={1.5}
-            stroke="currentColor"
-            className="h-8 w-8"
-            aria-hidden="true"
+        >
+          {type === "error" ? (
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              fill="none"
+              viewBox="0 0 24 24"
+              strokeWidth={1.5}
+              stroke="currentColor"
+              className="h-8 w-8"
+              aria-hidden="true"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M12 9v3.75m0 3.75h.007v.008H12v-.008ZM10.34 3.94l-7.2 12.5A1.875 1.875 0 0 0 4.765 19.25h14.47a1.875 1.875 0 0 0 1.624-2.81l-7.2-12.5a1.875 1.875 0 0 0-3.248 0Z"
+              />
+            </svg>
+          ) : (
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              fill="none"
+              viewBox="0 0 24 24"
+              strokeWidth={1.5}
+              stroke="currentColor"
+              className="h-8 w-8"
+              aria-hidden="true"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m5.231 13.481L15 17.25m-4.5-15H5.625c-.621 0-1.125.504-1.125 1.125v16.5c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Zm3.75 11.625a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z"
+              />
+            </svg>
+          )}
+        </div>
+
+        <h2 className="mt-4 text-lg font-bold text-slate-700">{title}</h2>
+
+        <p className="mt-2 text-sm leading-6 text-slate-500">{description}</p>
+
+        {type === "error" && onRetry && (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="mt-5 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-100"
           >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M12 9v3.75m0 3.75h.007v.008H12v-.008ZM10.34 3.94l-7.2 12.5A1.875 1.875 0 0 0 4.765 19.25h14.47a1.875 1.875 0 0 0 1.624-2.81l-7.2-12.5a1.875 1.875 0 0 0-3.248 0Z"
-            />
-          </svg>
-        ) : (
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            fill="none"
-            viewBox="0 0 24 24"
-            strokeWidth={1.5}
-            stroke="currentColor"
-            className="h-8 w-8"
-            aria-hidden="true"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m5.231 13.481L15 17.25m-4.5-15H5.625c-.621 0-1.125.504-1.125 1.125v16.5c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Zm3.75 11.625a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z"
-            />
-          </svg>
+            {t("marksheet.tryAgain")}
+          </button>
         )}
       </div>
-
-      <h2 className="mt-4 text-lg font-bold text-slate-700">
-        {title}
-      </h2>
-
-      <p className="mt-2 text-sm leading-6 text-slate-500">
-        {description}
-      </p>
-
-      {type === "error" && onRetry && (
-        <button
-          type="button"
-          onClick={onRetry}
-          className="mt-5 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-100"
-        >
-          Try Again
-        </button>
-      )}
     </div>
-  </div>
-);
+  );
+};
 
 export default StudentMarksheet;

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   useStudentResultQuery,
   useStudentsQuery,
@@ -10,8 +10,9 @@ import { useTeachersQuery } from "@/redux/api/teacherApi";
 import { useOfficialsQuery } from "@/redux/api/officialApi";
 import { useEntryFeessQuery } from "@/redux/api/entryFeesApi";
 import { useGetAttendanceDashboardQuery } from "@/redux/api/attendance/attendanceDashboardApi";
+import { useLocale } from "@/components/common/locale-provider";
 
-import { ArrowRight, CalendarDays, X } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { Loader } from "@/components/Loader";
 
 /* =========================================================
@@ -21,7 +22,6 @@ import { Loader } from "@/components/Loader";
 const MARKSHEET_URL = "/resultManagement/studentMarksheet";
 const ATTENDANCE_URL = "/attendance/attendanceDashboard";
 const ADD_STUDENT_URL = "/student/addNewStudent";
-const CURRENCY_SYMBOL = "$";
 
 const SUBJECT_MARK_FIELDS = [
   "banglaMarks",
@@ -140,21 +140,6 @@ const toLocalISODate = (d = new Date()) =>
 const getFirstDayOfMonth = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
-};
-
-const formatNumber = (value?: number) =>
-  new Intl.NumberFormat("en-US").format(value ?? 0);
-
-// Date-only strings are parsed as local time so the day never shifts.
-const formatDisplayDate = (value: string) => {
-  if (!value) return "";
-  const d = new Date(`${value.slice(0, 10)}T00:00:00`);
-  if (Number.isNaN(d.getTime())) return value;
-  return d.toLocaleDateString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
 };
 
 // Total attendance records (present + absent), not registered members.
@@ -282,89 +267,9 @@ const PlusIcon = ({ className = "h-5 w-5" }: { className?: string }) => (
   </Icon>
 );
 
-const FileIcon = () => (
-  <Icon>
-    <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
-    <path d="M14 3v6h6M8 13h8M8 17h5" />
-  </Icon>
-);
-
 /* =========================================================
    UI PIECES
 ========================================================= */
-
-const DateField = ({
-  id,
-  label,
-  value,
-  min,
-  max,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  value: string;
-  min?: string;
-  max?: string;
-  onChange: (value: string) => void;
-}) => {
-  const ref = useRef<HTMLInputElement>(null);
-
-  const openPicker = () => {
-    try {
-      ref.current?.showPicker();
-    } catch {
-      ref.current?.focus();
-    }
-  };
-
-  return (
-    <div className="w-full min-w-0 sm:min-w-[10.5rem]">
-      <label
-        htmlFor={id}
-        className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
-      >
-        {label}
-      </label>
-      <div className="relative flex min-w-0 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 shadow-sm transition hover:border-slate-400 focus-within:border-blue-500 focus-within:ring-4 focus-within:ring-blue-500/15 dark:border-slate-700 dark:bg-slate-900">
-        <CalendarDays size={16} className="shrink-0 text-slate-400" />
-
-        <span
-          className={`flex-1 text-sm ${value
-            ? "font-medium text-slate-800 dark:text-slate-100"
-            : "text-slate-400"
-            }`}
-        >
-          {value ? formatDisplayDate(value) : "Select date"}
-        </span>
-
-        {value && (
-          <button
-            type="button"
-            onClick={() => onChange("")}
-            aria-label={`Clear ${label} date`}
-            className="relative z-10 rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
-          >
-            <X size={14} />
-          </button>
-        )}
-
-        {/* Invisible native input covers the field and keeps the OS picker */}
-        <input
-          ref={ref}
-          id={id}
-          type="date"
-          value={value}
-          min={min}
-          max={max}
-          onChange={(e) => onChange(e.target.value)}
-          onClick={openPicker}
-          className="absolute inset-0 h-auto w-full cursor-pointer opacity-0"
-        />
-      </div>
-    </div>
-  );
-};
 
 const StatCard = ({
   title,
@@ -410,7 +315,7 @@ const StatCard = ({
               {progressLabel}
             </span>
             <span className="font-medium text-slate-700 tabular-nums dark:text-slate-200">
-              {progressUnavailable ? "Unavailable" : `${progress}%`}
+              {progressUnavailable ? progressLabel : `${progress}%`}
             </span>
           </div>
           <div
@@ -424,10 +329,11 @@ const StatCard = ({
             <div
               className={`h-full rounded-full ${styles.bar} motion-safe:transition-[width] motion-safe:duration-500`}
               style={{
-                width: `${progressUnavailable
-                  ? 0
-                  : Math.min(100, Math.max(0, progress))
-                  }%`,
+                width: `${
+                  progressUnavailable
+                    ? 0
+                    : Math.min(100, Math.max(0, progress))
+                }%`,
               }}
             />
           </div>
@@ -437,44 +343,35 @@ const StatCard = ({
   );
 };
 
-const Panel = ({
-  title,
-  subtitle,
-  action,
-  children,
-  className = "",
-}: {
-  title: string;
-  subtitle?: string;
-  action?: ReactNode;
-  children: ReactNode;
-  className?: string;
-}) => (
-  <section
-    className={`rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 ${className}`}
-  >
-    <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-4 dark:border-slate-800 sm:flex-row sm:items-start sm:justify-between sm:px-5">
-      <div className="min-w-0">
-        <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-          {title}
-        </h2>
-        {subtitle && (
-          <p className="mt-0.5 break-words text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
-            {subtitle}
-          </p>
-        )}
-      </div>
-      {action && <div className="w-full shrink-0 sm:w-auto">{action}</div>}
-    </div>
-    <div className="min-w-0 p-4 sm:p-5">{children}</div>
-  </section>
-);
-
 /* =========================================================
    PAGE
 ========================================================= */
 
 const DashboardPage = () => {
+  // Hooks must run unconditionally, so this stays above the loading return.
+  const { t, language, money, date } = useLocale();
+
+  // Number formatting follows the language in use (sidebar switch).
+  // Falls back to en-US if the language code isn't a valid locale tag.
+  const formatNumber = (value = 0, maxFractionDigits = 0) => {
+    try {
+      return new Intl.NumberFormat(language, {
+        maximumFractionDigits: maxFractionDigits,
+      }).format(value);
+    } catch {
+      return new Intl.NumberFormat("en-US", {
+        maximumFractionDigits: maxFractionDigits,
+      }).format(value);
+    }
+  };
+
+  // Date-only strings are parsed as local time so the day never shifts.
+  const dateLabel = (value: string) => {
+    if (!value) return "";
+    const d = new Date(`${value.slice(0, 10)}T00:00:00`);
+    return Number.isNaN(d.getTime()) ? value : date(d);
+  };
+
   const query = { limit: 10, page: 1, sortBy: "", sortOrder: "" };
 
   // ---------------------------------------------------------
@@ -494,9 +391,7 @@ const DashboardPage = () => {
     endDate <= today;
 
   const isDefaultRange = startDate === firstDayOfMonth && endDate === today;
-  const periodLabel = `${formatDisplayDate(startDate)} – ${formatDisplayDate(
-    endDate,
-  )}`;
+  const periodLabel = `${dateLabel(startDate)} – ${dateLabel(endDate)}`;
 
   // ---------------------------------------------------------
   // People
@@ -581,36 +476,33 @@ const DashboardPage = () => {
       : 0;
 
   const resultDescription = resultsError
-    ? "Unable to load results"
+    ? t("dashboard.resultUnavailable")
     : resultsLoading
-      ? "Calculating result performance…"
+      ? t("dashboard.calculating")
       : totalPossibleMarks === 0
-        ? "No marks in this period"
-        : `${formatNumber(totalObtainedMarks)} of ${formatNumber(
-          totalPossibleMarks,
-        )} marks · ${formatNumber(resultsInRange.length)} records`;
+        ? t("dashboard.noMarks")
+        : `${formatNumber(totalObtainedMarks)} ${t("dashboard.of")} ${formatNumber(
+            totalPossibleMarks,
+          )} ${t("dashboard.marks")} · ${formatNumber(resultsInRange.length)} ${t(
+            "dashboard.records",
+          )}`;
 
   const performanceLabel =
     totalPossibleMarks === 0
-      ? "No data"
+      ? t("dashboard.noResultData")
       : resultPercentage >= 80
-        ? "Excellent"
+        ? t("dashboard.excellent")
         : resultPercentage >= 60
-          ? "Good"
+          ? t("dashboard.good")
           : resultPercentage >= 40
-            ? "Average"
-            : "Needs improvement";
+            ? t("dashboard.average")
+            : t("dashboard.needsImprovement");
 
   // ---------------------------------------------------------
   // Attendance
   // ---------------------------------------------------------
 
-  const {
-    data: attendanceResponse,
-    isFetching: attendanceFetching,
-    isError: attendanceError,
-    refetch: refetchAttendance,
-  } = useGetAttendanceDashboardQuery(
+  const { data: attendanceResponse } = useGetAttendanceDashboardQuery(
     { startDate, endDate },
     { skip: !validRange },
   );
@@ -631,14 +523,6 @@ const DashboardPage = () => {
   }, [attendanceResponse]);
 
   const studentAttendance = calculateAttendance(dashboard?.students);
-  const teacherAttendance = calculateAttendance(dashboard?.teachers);
-  const officialAttendance = calculateAttendance(dashboard?.officials);
-
-  const attendanceRows = [
-    { label: "Students", data: studentAttendance },
-    { label: "Teachers", data: teacherAttendance },
-    { label: "Officials", data: officialAttendance },
-  ];
 
   // ---------------------------------------------------------
   // Counts: attendance totals, then API totals, then loaded rows
@@ -663,66 +547,66 @@ const DashboardPage = () => {
 
   const stats: StatCardProps[] = [
     {
-      title: "Students",
+      title: t("dashboard.students"),
       value: formatNumber(studentCount),
-      description: "Enrolled students",
+      description: t("dashboard.enrolledStudents"),
       href: "/instituteInfo/studentInfo",
       icon: <UsersIcon />,
       tone: "blue",
     },
     {
-      title: "Teachers",
+      title: t("dashboard.teachers"),
       value: formatNumber(teacherCount),
-      description: "Teaching staff",
+      description: t("dashboard.teachingStaff"),
       href: "/instituteInfo/teacherInfo",
       icon: <CapIcon />,
       tone: "violet",
     },
     {
-      title: "Officials",
+      title: t("dashboard.officials"),
       value: formatNumber(officialCount),
-      description: "useristrative staff",
+      description: t("dashboard.administrativeStaff"),
       href: "/instituteInfo/officialInfo",
       icon: <BriefcaseIcon />,
       tone: "emerald",
     },
     {
-      title: "Student attendance",
-      value: `${studentAttendance.percentage}%`,
+      title: t("dashboard.studentAttendance"),
+      value: `${formatNumber(studentAttendance.percentage, 1)}%`,
       description: isDefaultRange
-        ? "Present rate this month"
-        : `Present rate, ${periodLabel}`,
+        ? `${t("dashboard.presentRate")} · ${t("dashboard.thisMonth")}`
+        : `${t("dashboard.presentRate")}, ${periodLabel}`,
       href: ATTENDANCE_URL,
       icon: <CalendarCheckIcon />,
       tone: "amber",
       progress: studentAttendance.percentage,
-      progressLabel: "Present rate",
+      progressLabel: t("dashboard.presentRate"),
     },
     {
-      title: "Average result",
+      title: t("dashboard.averageResult"),
       value: resultsLoading
         ? "…"
         : resultsError
           ? "N/A"
-          : `${resultPercentage}%`,
+          : `${formatNumber(resultPercentage, 2)}%`,
       description: resultDescription,
       href: MARKSHEET_URL,
       icon: <ChartIcon />,
       tone: "rose",
       progress: resultPercentage,
       progressLabel: resultsLoading
-        ? "Loading"
+        ? t("status.loading")
         : resultsError
-          ? "Unavailable"
+          ? t("dashboard.unavailable")
           : performanceLabel,
       progressUnavailable: resultsError,
     },
     {
-      title: "Fees collected",
-      value: `${CURRENCY_SYMBOL}${formatNumber(totalFees)}`,
-      description: isDefaultRange
-        ? `${formatNumber(feesInRange.length)} payments this month`
-        : `${formatNumber(feesInRange.length)} payments, ${periodLabel}`,
+      title: t("dashboard.feesCollected"),
+      value: money(totalFees),
+      description: `${formatNumber(feesInRange.length)} ${t("dashboard.payments")} ${
+        isDefaultRange ? t("dashboard.thisMonth") : periodLabel
+      }`,
       href: "/feesManagement/paymentHistory",
       icon: <WalletIcon />,
       tone: "sky",
@@ -741,29 +625,25 @@ const DashboardPage = () => {
     <div className="min-h-full w-full min-w-0 overflow-x-hidden bg-slate-50 px-3 py-4 dark:bg-slate-950 sm:px-6 sm:py-6 lg:px-8">
       <div className="mx-auto w-full max-w-7xl min-w-0 space-y-5 sm:space-y-6">
         {/* HEADER */}
-
         <header className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
             <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white sm:text-2xl md:text-3xl">
-              Dashboard
+              {t("nav.dashboard")}
             </h1>
 
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-              People, attendance, results and fees at a glance.
+              {t("dashboard.overview")}
             </p>
           </div>
 
-
           <Link
             href={ADD_STUDENT_URL}
-            className={`inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-indigo-700 ${FOCUS_RING}`}
+            className={`inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-indigo-700 ${FOCUS_RING}`}
           >
             <PlusIcon className="h-4 w-4" />
-            Add student
+            {t("nav.addStudent")}
           </Link>
-
         </header>
-
 
         {/* STAT CARDS */}
         <div className="grid min-w-0 grid-cols-1 gap-3 min-[480px]:grid-cols-2 sm:gap-4 xl:grid-cols-3">
@@ -774,10 +654,10 @@ const DashboardPage = () => {
 
         {undatedResultCount > 0 && (
           <p className="-mt-3 text-xs text-slate-500 dark:text-slate-400">
-            {formatNumber(undatedResultCount)} result
-            {undatedResultCount === 1 ? " has" : "s have"} no date recorded and
-            {undatedResultCount === 1 ? " is" : " are"} not included in the
-            result figures.
+            {formatNumber(undatedResultCount)}{" "}
+            {undatedResultCount === 1
+              ? t("dashboard.undatedOne")
+              : t("dashboard.undatedMany")}
           </p>
         )}
       </div>

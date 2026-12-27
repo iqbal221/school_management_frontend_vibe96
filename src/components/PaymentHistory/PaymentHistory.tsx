@@ -1,6 +1,6 @@
 "use client";
 
-import {  useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import DeleteFeesConfirmationModal from "../Modal/DeleteFeesConfirmationModal";
 import {
@@ -10,8 +10,18 @@ import {
 } from "@/redux/api/authorizationApi";
 import { toast } from "react-toastify";
 import { getUserInfo } from "@/service/auth.service";
+import { useLocale } from "@/components/common/locale-provider";
+
+// Replaces {name} placeholders, e.g. fill("Page {page}", { page: 1 })
+const fill = (template: string, values: Record<string, string | number>) =>
+  Object.entries(values).reduce(
+    (text, [name, value]) => text.split(`{${name}}`).join(String(value)),
+    template,
+  );
 
 const PaymentHistory = ({ componentRef, paymentHistoryInfo }: any) => {
+  const { t, language, money, date } = useLocale();
+
   const query: Record<string, any> = {};
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteFees, setDeleteFees] = useState("");
@@ -25,6 +35,27 @@ const PaymentHistory = ({ componentRef, paymentHistoryInfo }: any) => {
   query["page"] = page;
   query["sortBy"] = sortBy;
   query["sortOrder"] = sortOrder;
+
+  // Number formatting follows the language in use.
+  const formatNumber = (value: number) => {
+    try {
+      return new Intl.NumberFormat(language).format(value);
+    } catch {
+      return new Intl.NumberFormat("en-US").format(value);
+    }
+  };
+
+  // Date-only values are formatted with the school's date format.
+  const dateText = (value?: string) => {
+    if (!value) return "";
+    const raw = String(value);
+    if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return date(raw.slice(0, 10));
+
+    const parsed = new Date(raw);
+    return Number.isNaN(parsed.getTime())
+      ? raw
+      : date(parsed.toISOString().slice(0, 10));
+  };
 
   // get user info from token
   const UserInfo: any = getUserInfo();
@@ -46,13 +77,12 @@ const PaymentHistory = ({ componentRef, paymentHistoryInfo }: any) => {
 
     try {
       const res = await addAuthorizationData(obj).unwrap();
-      console.log(res);
 
       if (res.id) {
-        toast.success("Send Authorized Approval");
+        toast.success(t("paymentTable.toastRequested"));
       }
     } catch (err) {
-      toast.error("Message send failed");
+      toast.error(t("paymentTable.sendFailed"));
     }
   };
 
@@ -62,22 +92,18 @@ const PaymentHistory = ({ componentRef, paymentHistoryInfo }: any) => {
     let obj = {} as any;
     obj.approval = true;
     obj.status = false;
-    // obj.fees = fees;
-
-    console.log(obj);
 
     try {
       const res = await updateAuthorization({
         id,
         data: obj,
       }).unwrap();
-      console.log(res);
 
       if (res.id) {
-        toast.success("Request Approved");
+        toast.success(t("paymentTable.toastApproved"));
       }
     } catch (err) {
-      toast.error("Message send failed");
+      toast.error(t("paymentTable.sendFailed"));
     }
   };
 
@@ -105,65 +131,56 @@ const PaymentHistory = ({ componentRef, paymentHistoryInfo }: any) => {
                             scope="col"
                             className="px-6 py-3 text-start text-sm font-medium text-gray-500 dark:text-neutral-500"
                           >
-                            SL
+                            {t("paymentTable.serial")}
                           </th>
                           <th
                             scope="col"
                             className="px-6 py-3 text-start text-sm font-medium text-gray-500 dark:text-neutral-500"
                           >
-                            Payment Date
+                            {t("paymentTable.paymentDate")}
                           </th>
                           <th
                             scope="col"
                             className="px-6 py-3 text-start text-sm font-medium text-gray-500 dark:text-neutral-500"
                           >
-                            Fees Type
+                            {t("paymentTable.feesType")}
                           </th>
                           <th
                             scope="col"
                             className="px-6 py-3 text-start text-sm font-medium text-gray-500 dark:text-neutral-500"
                           >
-                            Fees
+                            {t("paymentTable.fees")}
                           </th>
                           <th
                             scope="col"
                             className="px-6 py-3 text-start text-sm font-medium text-gray-500 dark:text-neutral-500"
                           >
-                            Amount(TK)
+                            {t("paymentTable.amount")}
                           </th>
 
                           <th
                             scope="col"
                             className="px-6 py-3 text-end text-sm font-medium text-gray-500 dark:text-neutral-500"
                           >
-                            Voucher
+                            {t("paymentTable.voucher")}
                           </th>
                           <th
                             scope="col"
                             className="px-6 py-3 text-end text-sm font-medium text-gray-500 dark:text-neutral-500"
                           >
-                            Action
+                            {t("paymentTable.action")}
                           </th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-200 dark:divide-neutral-700">
                         {paymentHistoryInfo?.map((paymentInfo: any, i: any) => {
-                          const date = new Date(paymentInfo.entryDate);
-
-                          // Extracting the date components
-                          const year = date.getFullYear();
-                          const month = String(date.getMonth() + 1).padStart(
-                            2,
-                            "0"
-                          ); // Adding 1 because months are zero-indexed
-                          const day = String(date.getDate()).padStart(2, "0");
-                          const stringDate = `${day}-${month}-${year}`;
+                          const stringDate = dateText(paymentInfo.entryDate);
 
                           const authorization: any = authorizationData?.find(
                             (item: any) =>
                               item.studentId === paymentInfo.id &&
                               item.status === true &&
-                              item.approval === false
+                              item.approval === false,
                           );
 
                           const authorizationApproved: any =
@@ -171,108 +188,106 @@ const PaymentHistory = ({ componentRef, paymentHistoryInfo }: any) => {
                               (item: any) =>
                                 item.studentId === paymentInfo.id &&
                                 item.status === false &&
-                                item.approval === true
+                                item.approval === true,
                             );
 
                           return (
-                            <>
-                              <tr key={i}>
-                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-800 dark:text-neutral-200">
-                                  {i + 1}
-                                </td>
+                            <tr key={paymentInfo.id ?? i}>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-800 dark:text-neutral-200">
+                                {formatNumber(i + 1)}
+                              </td>
 
-                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-800 dark:text-neutral-200">
-                                  {stringDate}
-                                </td>
-                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-800 dark:text-neutral-200">
-                                  {paymentInfo.feesType}
-                                </td>
-                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-800 dark:text-neutral-200">
-                                  {paymentInfo.fees}
-                                </td>
-                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-800 dark:text-neutral-200">
-                                  {paymentInfo.amount}
-                                </td>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-800 dark:text-neutral-200">
+                                {stringDate}
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-800 dark:text-neutral-200">
+                                {paymentInfo.feesType}
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-800 dark:text-neutral-200">
+                                {paymentInfo.fees}
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-800 dark:text-neutral-200">
+                                {money(Number(paymentInfo.amount ?? 0))}
+                              </td>
 
-                                <td className="px-6 py-4 whitespace-nowrap text-end text-sm font-medium">
-                                  <Link
-                                    href={`/feesManagement/moneyReceipt/${paymentInfo.id}`}
-                                  >
-                                    <button className="py-1 px-1 bg-blue-400 text-sm text-white hover:shadow-md transition dark:bg-neutral-900 dark:border-neutral-700 dark:shadow-neutral-700/70">
-                                      Voucher
-                                    </button>
-                                  </Link>
-                                </td>
-                                <td className="px-6 py-4 whitespace-nowrap text-end text-sm font-medium">
-                                  {UserInfo?.userRole === "user" && (
-                                    <>
-                                      {authorization && (
-                                        <button className="text-blue-500 shadow-md py-1 px-2 font-medium rounded">
-                                          Wait approval
+                              <td className="px-6 py-4 whitespace-nowrap text-end text-sm font-medium">
+                                <Link
+                                  href={`/feesManagement/moneyReceipt/${paymentInfo.id}`}
+                                >
+                                  <button className="py-1 px-1 bg-blue-400 text-sm text-white hover:shadow-md transition dark:bg-neutral-900 dark:border-neutral-700 dark:shadow-neutral-700/70">
+                                    {t("paymentTable.voucher")}
+                                  </button>
+                                </Link>
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap text-end text-sm font-medium">
+                                {UserInfo?.userRole === "user" && (
+                                  <>
+                                    {authorization && (
+                                      <button className="text-blue-500 shadow-md py-1 px-2 font-medium rounded">
+                                        {t("paymentTable.waitApproval")}
+                                      </button>
+                                    )}
+                                    {authorizationApproved && (
+                                      <button
+                                        onClick={() =>
+                                          handleDelete(paymentInfo.id)
+                                        }
+                                        className="shadow-md py-1 px-2 text-red-600 font-medium rounded"
+                                      >
+                                        {t("paymentTable.readyForDelete")}
+                                      </button>
+                                    )}
+
+                                    {!authorization &&
+                                      !authorizationApproved && (
+                                        <button
+                                          onClick={() =>
+                                            handleDeleteFunctionality(
+                                              paymentInfo,
+                                            )
+                                          }
+                                          type="button"
+                                          className="shadow-md py-1 px-2 text-red-500 inline-flex items-center gap-x-2 text-sm font-medium rounded border border-transparent text-blue-600 hover:text-blue-800 disabled:opacity-50 disabled:pointer-events-none dark:text-blue-500 dark:hover:text-blue-400"
+                                        >
+                                          {t("paymentTable.delete")}
                                         </button>
                                       )}
-                                      {authorizationApproved && (
+                                  </>
+                                )}
+                                {UserInfo?.userRole === "user" && (
+                                  <>
+                                    {authorization && (
+                                      <button
+                                        onClick={() =>
+                                          handleApproval(authorization)
+                                        }
+                                        className="shadow-md py-1 px-2 text-blue-500 font-medium rounded"
+                                      >
+                                        {t("paymentTable.waitApproval")}
+                                      </button>
+                                    )}
+                                    {authorizationApproved && (
+                                      <button className="shadow-md py-1 px-2 text-green-500 font-medium rounded">
+                                        {t("paymentTable.approved")}
+                                      </button>
+                                    )}
+
+                                    {!authorization &&
+                                      !authorizationApproved && (
                                         <button
                                           onClick={() =>
                                             handleDelete(paymentInfo.id)
                                           }
-                                          className="shadow-md py-1 px-2 text-red-600 font-medium rounded"
+                                          type="button"
+                                          className="shadow-md py-1 px-2 text-red-500 inline-flex items-center gap-x-2 text-sm font-semibold rounded border border-transparent text-blue-600 hover:text-blue-800 disabled:opacity-50 disabled:pointer-events-none dark:text-blue-500 dark:hover:text-blue-400"
                                         >
-                                          Ready for delete
+                                          {t("paymentTable.delete")}
                                         </button>
                                       )}
-
-                                      {!authorization &&
-                                        !authorizationApproved && (
-                                          <button
-                                            onClick={() =>
-                                              handleDeleteFunctionality(
-                                                paymentInfo
-                                              )
-                                            }
-                                            type="button"
-                                            className="shadow-md py-1 px-2 text-red-500 inline-flex items-center gap-x-2 text-sm font-medium rounded border border-transparent text-blue-600 hover:text-blue-800 disabled:opacity-50 disabled:pointer-events-none dark:text-blue-500 dark:hover:text-blue-400"
-                                          >
-                                            Delete
-                                          </button>
-                                        )}
-                                    </>
-                                  )}
-                                  {UserInfo?.userRole === "user" && (
-                                    <>
-                                      {authorization && (
-                                        <button
-                                          onClick={() =>
-                                            handleApproval(authorization)
-                                          }
-                                          className="shadow-md py-1 px-2 text-blue-500 font-medium rounded"
-                                        >
-                                          Wait approval
-                                        </button>
-                                      )}
-                                      {authorizationApproved && (
-                                        <button className="shadow-md py-1 px-2 text-green-500 font-medium rounded">
-                                          Approved
-                                        </button>
-                                      )}
-
-                                      {!authorization &&
-                                        !authorizationApproved && (
-                                          <button
-                                            onClick={() =>
-                                              handleDelete(paymentInfo.id)
-                                            }
-                                            type="button"
-                                            className="shadow-md py-1 px-2 text-red-500 inline-flex items-center gap-x-2 text-sm font-semibold rounded border border-transparent text-blue-600 hover:text-blue-800 disabled:opacity-50 disabled:pointer-events-none dark:text-blue-500 dark:hover:text-blue-400"
-                                          >
-                                            Delete
-                                          </button>
-                                        )}
-                                    </>
-                                  )}
-                                </td>
-                              </tr>
-                            </>
+                                  </>
+                                )}
+                              </td>
+                            </tr>
                           );
                         })}
                       </tbody>
@@ -292,6 +307,7 @@ const PaymentHistory = ({ componentRef, paymentHistoryInfo }: any) => {
                 strokeWidth={1.5}
                 stroke="currentColor"
                 className="size-24 text-sky-300"
+                aria-hidden="true"
               >
                 <path
                   strokeLinecap="round"
@@ -300,7 +316,7 @@ const PaymentHistory = ({ componentRef, paymentHistoryInfo }: any) => {
                 />
               </svg>
               <h2 className="text-gray-600 font-medium text-xl ms-2">
-                No Data
+                {t("paymentTable.noData")}
               </h2>
             </div>
           </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { useLocale } from "@/components/common/locale-provider";
 
 /* ================================================================
    TYPES
@@ -19,36 +20,24 @@ interface StudentMarksheetProps {
 
 const FULL_MARKS = 100;
 
+// Grade letter -> remark dictionary key. Grade letters themselves are data and stay as-is.
+const REMARK_KEYS: Record<string, string> = {
+  "A+": "marksheet.remarkExcellent",
+  A: "marksheet.remarkVeryGood",
+  "A-": "marksheet.remarkGood",
+  B: "marksheet.remarkSatisfactory",
+  C: "marksheet.remarkAverage",
+  D: "marksheet.remarkPass",
+  F: "marksheet.remarkFail",
+};
+
 /* ================================================================
    REMARKS
 ================================================================ */
 
-const getRemarks = (grade?: string): string => {
-  switch (grade?.trim().toUpperCase()) {
-    case "A+":
-      return "Excellent";
-
-    case "A":
-      return "Very Good";
-
-    case "A-":
-      return "Good";
-
-    case "B":
-      return "Satisfactory";
-
-    case "C":
-      return "Average";
-
-    case "D":
-      return "Pass";
-
-    case "F":
-      return "Fail";
-
-    default:
-      return "—";
-  }
+const getRemarks = (grade: string | undefined, t: (key: string) => string): string => {
+  const key = REMARK_KEYS[grade?.trim().toUpperCase() ?? ""];
+  return key ? t(key) : "—";
 };
 
 /* ================================================================
@@ -123,14 +112,35 @@ const StudentMarksheetLayout = ({
   subNum,
   subGrade,
 }: StudentMarksheetProps) => {
-  const marksValue =
-    subNum !== undefined && subNum !== null && subNum !== "" ? subNum : "—";
+  const { t, language } = useLocale();
+
+  // Digits follow the language, and the number of decimal places is kept
+  // (so "4.50" stays "4.50" in any script).
+  const formatValue = (value?: string | number | null) => {
+    if (value === undefined || value === null || value === "") return "—";
+
+    const raw = String(value).trim();
+    if (!/^-?\d+(\.\d+)?$/.test(raw)) return raw;
+
+    const decimals = raw.includes(".") ? raw.split(".")[1].length : 0;
+
+    try {
+      return new Intl.NumberFormat(language, {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals,
+      }).format(Number(raw));
+    } catch {
+      return raw;
+    }
+  };
+
+  const marksValue = formatValue(subNum);
 
   const gradeValue = subGrade?.trim() || "—";
 
   const normalizedGrade = subGrade?.trim().toUpperCase();
 
-  const remarks = getRemarks(subGrade);
+  const remarks = getRemarks(subGrade, t);
 
   const marksStyle = getMarksStyle(subNum);
 
@@ -149,7 +159,8 @@ const StudentMarksheetLayout = ({
         last:border-b-0
         hover:bg-slate-50
         print:hover:bg-white
-      ">
+      "
+    >
       {/* =========================================================
           SERIAL
       ========================================================= */}
@@ -164,7 +175,8 @@ const StudentMarksheetLayout = ({
           text-center
           align-middle
           sm:py-4
-        ">
+        "
+      >
         <span
           className="
             inline-flex
@@ -177,8 +189,9 @@ const StudentMarksheetLayout = ({
             text-[11px]
             font-bold
             text-slate-600
-          ">
-          {serial}
+          "
+        >
+          {formatValue(serial)}
         </span>
       </td>
 
@@ -194,13 +207,15 @@ const StudentMarksheetLayout = ({
           py-3.5
           align-middle
           sm:py-4
-        ">
+        "
+      >
         <span
           className="
             text-sm
             font-bold
             text-slate-700
-          ">
+          "
+        >
           {subName}
         </span>
       </td>
@@ -219,14 +234,16 @@ const StudentMarksheetLayout = ({
           text-center
           align-middle
           sm:py-4
-        ">
+        "
+      >
         <span
           className="
             text-sm
             font-semibold
             text-slate-500
-          ">
-          {FULL_MARKS}
+          "
+        >
+          {formatValue(FULL_MARKS)}
         </span>
       </td>
 
@@ -244,13 +261,15 @@ const StudentMarksheetLayout = ({
           text-center
           align-middle
           sm:py-4
-        ">
+        "
+      >
         <span
           className={`
             text-sm
             font-extrabold
             ${marksStyle}
-          `}>
+          `}
+        >
           {marksValue}
         </span>
       </td>
@@ -269,7 +288,8 @@ const StudentMarksheetLayout = ({
           text-center
           align-middle
           sm:py-4
-        ">
+        "
+      >
         <span
           className={`
             inline-flex
@@ -283,7 +303,8 @@ const StudentMarksheetLayout = ({
             text-[11px]
             font-extrabold
             ${gradeStyle}
-          `}>
+          `}
+        >
           {gradeValue}
         </span>
       </td>
@@ -300,13 +321,15 @@ const StudentMarksheetLayout = ({
           text-center
           align-middle
           sm:py-4
-        ">
+        "
+      >
         <span
           className={`
             text-xs
             font-semibold
             ${isFail ? "text-red-600" : "text-slate-500"}
-          `}>
+          `}
+        >
           {remarks}
         </span>
       </td>
