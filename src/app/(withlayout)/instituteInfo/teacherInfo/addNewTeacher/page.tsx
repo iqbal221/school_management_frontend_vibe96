@@ -531,7 +531,7 @@ const FormSection = ({
    PAGE
 ========================================================= */
 
-const teacherInfoPage = () => {
+const AddNewTeacherPage = () => {
   const router = useRouter();
   const { t } = useLocale();
 
@@ -793,4 +793,4 @@ const teacherInfoPage = () => {
   );
 };
 
-export default teacherInfoPage;
+export default AddNewTeacherPage;
