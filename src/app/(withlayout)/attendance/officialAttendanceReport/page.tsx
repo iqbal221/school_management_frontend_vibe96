@@ -314,7 +314,7 @@
 //     )}
 
 //     <div className="min-w-0">
-     
+
 
 //       {hasOfficial ? (
 //         <>
@@ -1263,11 +1263,10 @@ const StatusBadge = ({
 
     return (
       <span
-        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset print:bg-transparent print:px-0 print:py-0 print:font-semibold print:ring-0 ${
-          isPresent
+        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset print:bg-transparent print:px-0 print:py-0 print:font-semibold print:ring-0 ${isPresent
             ? "bg-emerald-50 text-emerald-700 ring-emerald-200 print:text-emerald-800"
             : "bg-rose-50 text-rose-700 ring-rose-200 print:text-rose-800"
-        }`}
+          }`}
       >
         {isPresent ? presentLabel : absentLabel}
       </span>
@@ -1321,30 +1320,82 @@ const EmptyRow = ({ message }: { message: string }) => (
 // Page
 // --------------------------------------------------
 
+const INTL_LOCALE: Record<string, string> = {
+  en: "en-GB",
+  bn: "bn-BD",
+  ar: "ar-SA",
+  hi: "hi-IN",
+  nl: "nl-NL",
+  zh: "zh-CN",
+};
+
+// Times stay in US format for English, as before.
+const TIME_LOCALE: Record<string, string> = {
+  en: "en-US",
+  bn: "bn-BD",
+  ar: "ar-SA",
+};
+
+const METHOD_KEYS: Record<string, string> = {
+  WEB: "officialReport.method.web",
+  MANUAL: "officialReport.method.manual",
+  FACE: "officialReport.method.face",
+  BIOMETRIC: "officialReport.method.biometric",
+  MOBILE: "officialReport.method.mobile",
+};
+
+const TABLE_HEADING_KEYS = [
+  "officialReport.colNo",
+  "officialReport.colDate",
+  "officialReport.colCheckIn",
+  "officialReport.colCheckOut",
+  "officialReport.colStatus",
+  "officialReport.colMethod",
+  "officialReport.colConfidence",
+] as const;
+
+// Replaces {name} placeholders, e.g. fill("Printed {time}", { time: "10:00" })
+const fill = (template: string, values: Record<string, string | number>) =>
+  Object.entries(values).reduce(
+    (text, [name, value]) => text.split(`{${name}}`).join(String(value)),
+    template,
+  );
+
 export default function IndividualOfficialReportPage() {
-  const { t, locale } = useLocale();
+  const { t, language, date } = useLocale();
 
   const printRef = useRef<HTMLDivElement>(null);
 
-  const dateLocale =
-    locale === "bn"
-      ? "bn-BD"
-      : locale === "ar"
-        ? "ar-SA"
-        : locale === "hi"
-          ? "hi-IN"
-          : locale === "zh"
-            ? "zh-CN"
-            : "en-GB";
+  const intlLocale = INTL_LOCALE[language] ?? "en-GB";
+  const timeLocale = TIME_LOCALE[language] ?? "en-US";
+
+  // Number formatting follows the language in use.
+  const formatNumber = (value: number, fractionDigits = 0) => {
+    try {
+      return new Intl.NumberFormat(intlLocale, {
+        minimumFractionDigits: fractionDigits,
+        maximumFractionDigits: fractionDigits,
+      }).format(value);
+    } catch {
+      return new Intl.NumberFormat("en-US", {
+        minimumFractionDigits: fractionDigits,
+        maximumFractionDigits: fractionDigits,
+      }).format(value);
+    }
+  };
+
+  // Date-only values use the school's date format.
+  const dateText = (value?: string | null) => {
+    if (!value) return "–";
+    return date(String(value).slice(0, 10));
+  };
 
   const today = useMemo(() => toIsoDate(new Date()), []);
 
   const firstDayOfMonth = useMemo(() => {
     const now = new Date();
 
-    return toIsoDate(
-      new Date(now.getFullYear(), now.getMonth(), 1),
-    );
+    return toIsoDate(new Date(now.getFullYear(), now.getMonth(), 1));
   }, []);
 
   const [selectedOfficial, setSelectedOfficial] = useState("");
@@ -1357,10 +1408,8 @@ export default function IndividualOfficialReportPage() {
   // Officials
   // --------------------------------------------------
 
-  const {
-    data: officialsResponse,
-    isLoading: officialsLoading,
-  } = useOfficialsQuery({});
+  const { data: officialsResponse, isLoading: officialsLoading } =
+    useOfficialsQuery({});
 
   const officials: any[] = useMemo(
     () => extractOfficials(officialsResponse),
@@ -1369,13 +1418,7 @@ export default function IndividualOfficialReportPage() {
 
   const designationOptions = useMemo<SelectOption[]>(
     () =>
-      Array.from(
-        new Set(
-          officials
-            .map(getOfficialDesignation)
-            .filter(Boolean),
-        ),
-      )
+      Array.from(new Set(officials.map(getOfficialDesignation).filter(Boolean)))
         .sort((a, b) => a.localeCompare(b))
         .map((designation) => ({
           value: designation,
@@ -1394,58 +1437,39 @@ export default function IndividualOfficialReportPage() {
         )
         .map((official) => ({
           value: getOfficialId(official),
-          label: getOfficialName(
-            official,
-            t("officialReport.unknownOfficial"),
-          ),
+          label: getOfficialName(official, t("officialReport.unknownOfficial")),
         }))
         .sort((a, b) => a.label.localeCompare(b.label)),
     [officials, selectedDesignation, t],
   );
 
   const official = useMemo(
-    () =>
-      officials.find(
-        (item) => getOfficialId(item) === selectedOfficial,
-      ),
+    () => officials.find((item) => getOfficialId(item) === selectedOfficial),
     [officials, selectedOfficial],
   );
 
   // --------------------------------------------------
-  // Filter Synchronisation
+  // Filter synchronisation
   // --------------------------------------------------
 
-  const handleOfficialChange = (
-    e: ChangeEvent<HTMLSelectElement>,
-  ) => {
+  const handleOfficialChange = (e: ChangeEvent<HTMLSelectElement>) => {
     const id = e.target.value;
 
-    const match = officials.find(
-      (item) => getOfficialId(item) === id,
-    );
+    const match = officials.find((item) => getOfficialId(item) === id);
 
     setSelectedOfficial(id);
-    setSelectedDesignation(
-      match ? getOfficialDesignation(match) : "",
-    );
+    setSelectedDesignation(match ? getOfficialDesignation(match) : "");
   };
 
-  const handleDesignationChange = (
-    e: ChangeEvent<HTMLSelectElement>,
-  ) => {
+  const handleDesignationChange = (e: ChangeEvent<HTMLSelectElement>) => {
     const designation = e.target.value;
 
     const match = designation
-      ? officials.find(
-          (item) =>
-            getOfficialDesignation(item) === designation,
-        )
+      ? officials.find((item) => getOfficialDesignation(item) === designation)
       : undefined;
 
     setSelectedDesignation(designation);
-    setSelectedOfficial(
-      match ? getOfficialId(match) : "",
-    );
+    setSelectedOfficial(match ? getOfficialId(match) : "");
   };
 
   const handleReset = () => {
@@ -1459,9 +1483,7 @@ export default function IndividualOfficialReportPage() {
   // Attendance
   // --------------------------------------------------
 
-  const isValidRange =
-    Boolean(startDate && endDate) &&
-    startDate <= endDate;
+  const isValidRange = Boolean(startDate && endDate) && startDate <= endDate;
 
   const {
     data: attendanceResponse,
@@ -1485,38 +1507,25 @@ export default function IndividualOfficialReportPage() {
     return all
       .filter((record) => {
         const recordOfficialId =
-          record.officialId ??
-          record.official?.id ??
-          record.official?._id;
+          record.officialId ?? record.official?.id ?? record.official?._id;
 
-        return (
-          String(recordOfficialId ?? "") === selectedOfficial
-        );
+        return String(recordOfficialId ?? "") === selectedOfficial;
       })
       .filter((record) => {
-        const day = String(
-          record.attendanceDate ?? record.date ?? "",
-        ).slice(0, 10);
+        const day = String(record.attendanceDate ?? record.date ?? "").slice(
+          0,
+          10,
+        );
 
         return day >= startDate && day <= endDate;
       })
       .sort((a, b) => {
-        const dateA = new Date(
-          a.attendanceDate ?? a.date,
-        ).getTime();
-
-        const dateB = new Date(
-          b.attendanceDate ?? b.date,
-        ).getTime();
+        const dateA = new Date(a.attendanceDate ?? a.date).getTime();
+        const dateB = new Date(b.attendanceDate ?? b.date).getTime();
 
         return dateB - dateA;
       });
-  }, [
-    attendanceResponse,
-    selectedOfficial,
-    startDate,
-    endDate,
-  ]);
+  }, [attendanceResponse, selectedOfficial, startDate, endDate]);
 
   const summary = useMemo(() => {
     let present = 0;
@@ -1533,27 +1542,18 @@ export default function IndividualOfficialReportPage() {
   }, [attendanceRecords]);
 
   // --------------------------------------------------
-  // Official Information
+  // Official information
   // --------------------------------------------------
 
   const officialName = official
-    ? getOfficialName(
-        official,
-        t("officialReport.unknownOfficial"),
-      )
+    ? getOfficialName(official, t("officialReport.unknownOfficial"))
     : "";
 
-  const officialDesignation = official
-    ? getOfficialDesignation(official)
-    : "";
+  const officialDesignation = official ? getOfficialDesignation(official) : "";
 
-  const officialImage = official
-    ? getOfficialImage(official)
-    : "";
+  const officialImage = official ? getOfficialImage(official) : "";
 
-  const employeeId = official
-    ? String(official.employeeId ?? "")
-    : "";
+  const employeeId = official ? String(official.employeeId ?? "") : "";
 
   // --------------------------------------------------
   // Print
@@ -1576,12 +1576,13 @@ export default function IndividualOfficialReportPage() {
 
     onBeforePrint: async () => {
       setPrintedAt(
-        new Date().toLocaleString(dateLocale, {
+        new Date().toLocaleString(intlLocale, {
           dateStyle: "medium",
           timeStyle: "short",
         }),
       );
 
+      // Wait for the printed time to render before the print dialog opens.
       await new Promise<void>((resolve) => {
         requestAnimationFrame(() => {
           requestAnimationFrame(() => resolve());
@@ -1591,7 +1592,7 @@ export default function IndividualOfficialReportPage() {
   });
 
   // --------------------------------------------------
-  // Empty State
+  // Empty state
   // --------------------------------------------------
 
   const emptyMessage = !selectedOfficial
@@ -1602,25 +1603,15 @@ export default function IndividualOfficialReportPage() {
         ? t("officialReport.loadError")
         : t("officialReport.noData");
 
-  const isTableLoading =
-    attendanceLoading || isFetching;
+  const isTableLoading = attendanceLoading || isFetching;
 
   // --------------------------------------------------
-  // Attendance Methods
+  // Attendance methods
   // --------------------------------------------------
 
   const getMethodLabel = (method: string) => {
     const normalized = method.toUpperCase();
-
-    const methodKeys: Record<string, string> = {
-      WEB: "officialReport.method.web",
-      MANUAL: "officialReport.method.manual",
-      FACE: "officialReport.method.face",
-      BIOMETRIC: "officialReport.method.biometric",
-      MOBILE: "officialReport.method.mobile",
-    };
-
-    const key = methodKeys[normalized];
+    const key = METHOD_KEYS[normalized];
 
     return key ? t(key) : normalized || "–";
   };
@@ -1632,7 +1623,6 @@ export default function IndividualOfficialReportPage() {
   return (
     <div className="h-auto w-full bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto w-full max-w-7xl space-y-6">
-
         {/* HEADER */}
 
         <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -1656,7 +1646,6 @@ export default function IndividualOfficialReportPage() {
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 print:hidden">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-
             <SelectField
               id="report-designation"
               label={t("officialReport.designation")}
@@ -1697,7 +1686,6 @@ export default function IndividualOfficialReportPage() {
               max={today}
               onChange={(e) => setEndDate(e.target.value)}
             />
-
           </div>
 
           <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -1721,11 +1709,7 @@ export default function IndividualOfficialReportPage() {
 
         {/* PRINTABLE REPORT */}
 
-        <div
-          ref={printRef}
-          className="space-y-6 print:space-y-4"
-        >
-
+        <div ref={printRef} className="space-y-6 print:space-y-4">
           {/* PRINT HEADER */}
 
           <div className="hidden print:block">
@@ -1742,9 +1726,7 @@ export default function IndividualOfficialReportPage() {
 
               {printedAt && (
                 <p className="text-[11px] text-slate-500">
-                  {t("officialReport.printedAt", {
-                    time: printedAt,
-                  })}
+                  {fill(t("officialReport.printedAt"), { time: printedAt })}
                 </p>
               )}
             </div>
@@ -1767,26 +1749,26 @@ export default function IndividualOfficialReportPage() {
 
               <PrintField
                 label={t("officialReport.period")}
-                value={`${formatDate(startDate, dateLocale)} – ${formatDate(endDate, dateLocale)}`}
+                value={`${dateText(startDate)} – ${dateText(endDate)}`}
               />
             </dl>
 
             <p className="mt-3 text-[11px] text-slate-700">
               <span className="font-semibold text-slate-900">
-                {t("officialReport.present")}: {summary.present}
+                {t("officialReport.present")}: {formatNumber(summary.present)}
               </span>
 
               <span className="mx-2 text-slate-300">|</span>
 
               <span className="font-semibold text-slate-900">
-                {t("officialReport.absent")}: {summary.absent}
+                {t("officialReport.absent")}: {formatNumber(summary.absent)}
               </span>
 
               <span className="mx-2 text-slate-300">|</span>
 
               <span className="font-semibold text-slate-900">
-                {t("officialReport.totalRecords", {
-                  count: attendanceRecords.length,
+                {fill(t("officialReport.totalRecords"), {
+                  count: formatNumber(attendanceRecords.length),
                 })}
               </span>
             </p>
@@ -1795,7 +1777,6 @@ export default function IndividualOfficialReportPage() {
           {/* SUMMARY CARDS (SCREEN ONLY) */}
 
           <section className="grid grid-cols-1 gap-4 md:grid-cols-3 print:hidden">
-
             <OfficialInfoCard
               name={officialName}
               designation={officialDesignation}
@@ -1810,22 +1791,20 @@ export default function IndividualOfficialReportPage() {
               label={t("officialReport.present")}
               value={summary.present}
               icon={CheckCircle2}
-              iconClass="bg-emerald-50 text-emerald-600"
+              iconClass="bg:emerald-50 text-emerald-600"
             />
 
             <StatCard
-              label={t("officialReport.absent")}
-              value={summary.absent}
-              icon={XCircle}
-              iconClass="bg-rose-50 text-rose-600"
+              label={t("officialReport.present")}
+              value={summary.present}
+              icon={CheckCircle2}
+              iconClass="bg:emerald-50 text-emerald-600"
             />
-
           </section>
 
           {/* ATTENDANCE HISTORY */}
 
           <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm print:overflow-visible print:rounded-none print:border-0 print:shadow-none">
-
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 sm:px-6 print:hidden">
               <h2 className="text-sm font-semibold text-slate-900">
                 {t("officialReport.attendanceHistory")}
@@ -1833,7 +1812,7 @@ export default function IndividualOfficialReportPage() {
 
               {selectedOfficial && attendanceRecords.length > 0 && (
                 <span className="text-sm text-slate-500 tabular-nums">
-                  {attendanceRecords.length}{" "}
+                  {formatNumber(attendanceRecords.length)}{" "}
                   {attendanceRecords.length === 1
                     ? t("officialReport.record")
                     : t("officialReport.records")}
@@ -1843,7 +1822,6 @@ export default function IndividualOfficialReportPage() {
 
             <div className="overflow-x-auto print:overflow-visible">
               <table className="w-full min-w-[800px] border-collapse text-left text-sm print:min-w-0">
-
                 <caption className="sr-only">
                   {t("officialReport.attendanceHistory")} -{" "}
                   {officialName || t("officialReport.official")}
@@ -1861,36 +1839,21 @@ export default function IndividualOfficialReportPage() {
 
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 print:border-slate-400 print:bg-slate-100">
-
-                    {[
-                      t("officialReport.colNo"),
-                      t("officialReport.colDate"),
-                      t("officialReport.colCheckIn"),
-                      t("officialReport.colCheckOut"),
-                      t("officialReport.colStatus"),
-                      t("officialReport.colMethod"),
-                      t("officialReport.colConfidence"),
-                    ].map((heading, index) => (
+                    {TABLE_HEADING_KEYS.map((key) => (
                       <th
-                        key={index}
+                        key={key}
                         scope="col"
                         className="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500 print:px-2 print:py-2 print:text-[10px] print:text-slate-700"
                       >
-                        {heading}
+                        {t(key)}
                       </th>
                     ))}
-
                   </tr>
                 </thead>
 
                 <tbody className="divide-y divide-slate-100 print:divide-slate-200">
-
-                  {isTableLoading &&
-                  selectedOfficial &&
-                  isValidRange ? (
-                    <EmptyRow
-                      message={t("officialReport.loading")}
-                    />
+                  {isTableLoading && selectedOfficial && isValidRange ? (
+                    <EmptyRow message={t("officialReport.loading")} />
                   ) : attendanceRecords.length === 0 ||
                     !selectedOfficial ||
                     !isValidRange ||
@@ -1898,9 +1861,7 @@ export default function IndividualOfficialReportPage() {
                     <EmptyRow message={emptyMessage} />
                   ) : (
                     attendanceRecords.map((record, index) => {
-                      const method = String(
-                        record.method ?? "",
-                      ).toUpperCase();
+                      const method = String(record.method ?? "").toUpperCase();
 
                       return (
                         <tr
@@ -1910,38 +1871,20 @@ export default function IndividualOfficialReportPage() {
                           }
                           className="transition-colors duration-150 hover:bg-slate-50 print:hover:bg-transparent"
                         >
-
                           <td className="px-5 py-3.5 tabular-nums text-slate-400 print:px-2 print:py-2 print:text-slate-700">
-                            {String(index + 1).padStart(2, "0")}
+                            {formatNumber(index + 1).padStart(2, "0")}
                           </td>
 
                           <td className="whitespace-nowrap px-5 py-3.5 font-medium text-slate-900 print:whitespace-normal print:px-2 print:py-2">
-                            {formatDate(
-                              record.attendanceDate ?? record.date,
-                              dateLocale,
-                            )}
+                            {dateText(record.attendanceDate ?? record.date)}
                           </td>
 
                           <td className="whitespace-nowrap px-5 py-3.5 text-slate-600 tabular-nums print:whitespace-normal print:px-2 print:py-2 print:text-slate-900">
-                            {formatTime(
-                              record.checkInTime,
-                              locale === "bn"
-                                ? "bn-BD"
-                                : locale === "ar"
-                                  ? "ar-SA"
-                                  : "en-US",
-                            )}
+                            {formatTime(record.checkInTime, timeLocale)}
                           </td>
 
                           <td className="whitespace-nowrap px-5 py-3.5 text-slate-600 tabular-nums print:whitespace-normal print:px-2 print:py-2 print:text-slate-900">
-                            {formatTime(
-                              record.checkOutTime,
-                              locale === "bn"
-                                ? "bn-BD"
-                                : locale === "ar"
-                                  ? "ar-SA"
-                                  : "en-US",
-                            )}
+                            {formatTime(record.checkOutTime, timeLocale)}
                           </td>
 
                           <td className="px-5 py-3.5 print:px-2 print:py-2">
@@ -1958,17 +1901,13 @@ export default function IndividualOfficialReportPage() {
 
                           <td className="px-5 py-3.5 tabular-nums text-slate-700 print:px-2 print:py-2 print:text-slate-900">
                             {record.confidence != null
-                              ? `${(
-                                  Number(record.confidence) * 100
-                                ).toFixed(1)}%`
+                              ? `${formatNumber(Number(record.confidence) * 100, 1)}%`
                               : "–"}
                           </td>
-
                         </tr>
                       );
                     })
                   )}
-
                 </tbody>
               </table>
             </div>
@@ -1976,7 +1915,7 @@ export default function IndividualOfficialReportPage() {
 
           {/* PRINT FOOTER */}
 
-          <div className="hidden print:mt-14 print:grid grid-cols-2 gap-16">
+          <div className="hidden print:mt-14 print:grid print:grid-cols-2 print:gap-16">
             <div className="border-t border-slate-700 pt-2 text-center text-[11px] text-slate-700">
               {t("officialReport.headTeacher")}
             </div>
@@ -1985,7 +1924,6 @@ export default function IndividualOfficialReportPage() {
               {t("officialReport.authorisedSignature")}
             </div>
           </div>
-
         </div>
       </div>
     </div>
