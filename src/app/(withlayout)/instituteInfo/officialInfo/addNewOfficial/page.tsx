@@ -374,11 +374,11 @@
 // };
 
 // export default AddOfficialPage;
+
 "use client";
 
 import {
   useEffect,
-  useRef,
   useState,
   type ChangeEvent,
   type FormEvent,
@@ -388,14 +388,23 @@ import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { ChevronDown, ImageUp, Loader2, Plus, UserRound } from "lucide-react";
 import { useAddOfficialWithFormDataMutation } from "@/redux/api/officialApi";
+import { useLocale } from "@/components/common/locale-provider";
 
-/* =========================================================
-   CONSTANTS
-========================================================= */
+// --------------------------------------------------
+// Constants
+// --------------------------------------------------
 
-const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map(
-  (value) => ({ value, label: value }),
-);
+// `value` is what the API stores. `labelKey` is the dictionary key for the label.
+const BLOOD_GROUPS = [
+  { value: "A+", labelKey: "official.bloodGroups.aPositive" },
+  { value: "A-", labelKey: "official.bloodGroups.aNegative" },
+  { value: "B+", labelKey: "official.bloodGroups.bPositive" },
+  { value: "B-", labelKey: "official.bloodGroups.bNegative" },
+  { value: "AB+", labelKey: "official.bloodGroups.abPositive" },
+  { value: "AB-", labelKey: "official.bloodGroups.abNegative" },
+  { value: "O+", labelKey: "official.bloodGroups.oPositive" },
+  { value: "O-", labelKey: "official.bloodGroups.oNegative" },
+];
 
 const ACCEPTED_IMAGE_TYPES = ["image/png", "image/jpeg"];
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -404,41 +413,41 @@ const OFFICIALS_HREF = "/instituteInfo/officialInfo";
 const FOCUS_RING =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2";
 
-// min-w-0 lets grid cells and inputs shrink instead of forcing the card wider.
 const INPUT_CLASS =
-  "block h-10 w-full min-w-0 max-w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 transition-colors hover:border-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100";
+  "h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 transition-colors hover:border-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100";
 
-/* =========================================================
-   FIELD COMPONENTS
-========================================================= */
+// --------------------------------------------------
+// Field components
+// --------------------------------------------------
 
-const RequiredMark = () => (
-  <span className="ml-0.5 text-rose-500" aria-hidden="true">
-    *
-  </span>
-);
-
-const TextField = ({
-  label,
-  name,
-  type = "text",
-  placeholder,
-  required = false,
-}: {
+type FieldProps = {
   label: string;
   name: string;
   type?: string;
   placeholder?: string;
   required?: boolean;
-}) => (
-  <div className="min-w-0">
+};
+
+const Field = ({
+  label,
+  name,
+  type = "text",
+  placeholder,
+  required = false,
+}: FieldProps) => (
+  <div>
     <label
       htmlFor={name}
       className="mb-1.5 block text-sm font-medium text-slate-700"
     >
       {label}
-      {required && <RequiredMark />}
+      {required && (
+        <span className="ml-0.5 text-rose-500" aria-hidden="true">
+          *
+        </span>
+      )}
     </label>
+
     <input
       id={name}
       name={name}
@@ -450,37 +459,46 @@ const TextField = ({
   </div>
 );
 
-const BloodGroupField = ({
-  value,
-  onChange,
-}: {
+type SelectFieldProps = {
+  label: string;
+  name: string;
   value: string;
   onChange: (e: ChangeEvent<HTMLSelectElement>) => void;
-}) => (
-  <div className="min-w-0">
+  children: ReactNode;
+  required?: boolean;
+};
+
+const SelectField = ({
+  label,
+  name,
+  value,
+  onChange,
+  children,
+  required = false,
+}: SelectFieldProps) => (
+  <div>
     <label
-      htmlFor="bloodGroup"
+      htmlFor={name}
       className="mb-1.5 block text-sm font-medium text-slate-700"
     >
-      Blood group
-      <RequiredMark />
+      {label}
+      {required && (
+        <span className="ml-0.5 text-rose-500" aria-hidden="true">
+          *
+        </span>
+      )}
     </label>
 
     <div className="relative">
       <select
-        id="bloodGroup"
-        name="bloodGroup"
+        id={name}
+        name={name}
         value={value}
         onChange={onChange}
-        required
+        required={required}
         className={`${INPUT_CLASS} appearance-none pr-9`}
       >
-        <option value="">Select blood group</option>
-        {BLOOD_GROUPS.map((group) => (
-          <option key={group.value} value={group.value}>
-            {group.label}
-          </option>
-        ))}
+        {children}
       </select>
 
       <ChevronDown
@@ -492,32 +510,17 @@ const BloodGroupField = ({
   </div>
 );
 
-const FormSection = ({
-  title,
-  children,
-  className = "",
-}: {
-  title: string;
-  children: ReactNode;
-  className?: string;
-}) => (
-  <section className={`min-w-0 ${className}`}>
-    <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
-    <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2">{children}</div>
-  </section>
-);
-
-/* =========================================================
-   PAGE
-========================================================= */
+// --------------------------------------------------
+// Page
+// --------------------------------------------------
 
 const AddOfficialPage = () => {
+  const { t } = useLocale();
   const router = useRouter();
 
   const [addOfficialWithFormData, { isLoading }] =
     useAddOfficialWithFormDataMutation();
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const [bloodGroup, setBloodGroup] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -529,21 +532,17 @@ const AddOfficialPage = () => {
     };
   }, [previewUrl]);
 
-  /* ---------- Handlers ---------- */
-
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    // Reset so the same file can be picked again after a rejection.
-    e.target.value = "";
     if (!file) return;
 
     if (!ACCEPTED_IMAGE_TYPES.includes(file.type)) {
-      toast.error("Please choose a JPG or PNG image.");
+      toast.error(t("official.validation.invalidImage"));
       return;
     }
 
     if (file.size > MAX_IMAGE_BYTES) {
-      toast.error("The image must be 5 MB or smaller.");
+      toast.error(t("official.validation.imageTooLarge"));
       return;
     }
 
@@ -556,8 +555,9 @@ const AddOfficialPage = () => {
 
     const form = e.currentTarget;
     const readField = (name: string) =>
-      (form.elements.namedItem(name) as HTMLInputElement | null)?.value.trim() ??
-      "";
+      (
+        form.elements.namedItem(name) as HTMLInputElement | null
+      )?.value.trim() ?? "";
 
     const official = {
       name: readField("name"),
@@ -571,12 +571,12 @@ const AddOfficialPage = () => {
 
     // Native `required` handles empty fields; this catches whitespace-only input.
     if (Object.values(official).some((value) => !value)) {
-      toast.error("Please fill in all required fields.");
+      toast.error(t("official.validation.required"));
       return;
     }
 
     if (!selectedFile) {
-      toast.error("Please add an official photo.");
+      toast.error(t("official.validation.photoRequired"));
       return;
     }
 
@@ -588,94 +588,110 @@ const AddOfficialPage = () => {
       const res = await addOfficialWithFormData(formData).unwrap();
 
       if (res?.id) {
-        toast.success("Official added.");
+        toast.success(t("official.success"));
         router.push(OFFICIALS_HREF);
       }
     } catch (error) {
-      console.error("Add official error:", error);
-      toast.error("Could not add the official. Please try again.");
+      console.error(error);
+      toast.error(t("official.error"));
     }
   };
 
-  /* ---------- Page ---------- */
-
-  // No min-h-screen or h-screen. The layout's <main> scrolls, and this
-  // content simply makes it taller. pb-16 keeps the footer clear of the edge.
   return (
-    <div className="w-full min-w-0 bg-slate-50 px-4  py-6 sm:px-6 lg:px-8">
-      <div className="mx-auto w-full max-w-3xl min-w-0">
+    // pb-24 keeps the footer clear of the bottom edge when <main> is scrolled to the end.
+    <div className="w-full bg-slate-50 px-4 pt-6 pb-24 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-3xl">
         <header className="mb-6">
-          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">
-            Add official
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">
+            {t("official.title")}
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Create a new official record.
+            {t("official.description")}
           </p>
         </header>
 
         <form
           onSubmit={handleSubmit}
-          className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+          className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
         >
           <div className="space-y-8 p-6 sm:p-8">
-            <FormSection title="Details">
-              <TextField
-                label="Full name"
-                name="name"
-                placeholder="e.g. Jawad Iqbal"
-                required
-              />
+            {/* DETAILS */}
 
-              <TextField
-                label="Official ID"
-                name="officialId"
-                placeholder="e.g. OFF-1001"
-                required
-              />
+            <section>
+              <h2 className="text-sm font-semibold text-slate-900">
+                {t("official.details")}
+              </h2>
 
-              <TextField
-                label="Designation"
-                name="designation"
-                placeholder="e.g. Headmaster, Chairman"
-                required
-              />
-
-              <TextField
-                label="Email"
-                name="email"
-                type="email"
-                placeholder="name@example.com"
-                required
-              />
-
-              <TextField
-                label="Contact number"
-                name="contact"
-                type="tel"
-                placeholder="01XXXXXXXXX"
-                required
-              />
-
-              <BloodGroupField
-                value={bloodGroup}
-                onChange={(e) => setBloodGroup(e.target.value)}
-              />
-
-              <div className="min-w-0 sm:col-span-2">
-                <TextField
-                  label="Address"
-                  name="address"
-                  placeholder="House, road, area, city"
+              <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2">
+                <Field
+                  label={t("official.fullName")}
+                  name="name"
+                  placeholder={t("official.fullNamePlaceholder")}
                   required
                 />
+
+                <Field
+                  label={t("official.officialId")}
+                  name="officialId"
+                  placeholder={t("official.officialIdPlaceholder")}
+                  required
+                />
+
+                <Field
+                  label={t("official.designation")}
+                  name="designation"
+                  placeholder={t("official.designationPlaceholder")}
+                  required
+                />
+
+                <Field
+                  label={t("official.email")}
+                  name="email"
+                  type="email"
+                  placeholder={t("official.emailPlaceholder")}
+                  required
+                />
+
+                <Field
+                  label={t("official.contactNumber")}
+                  name="contact"
+                  type="tel"
+                  placeholder={t("official.contactPlaceholder")}
+                  required
+                />
+
+                <SelectField
+                  label={t("official.bloodGroup")}
+                  name="bloodGroup"
+                  value={bloodGroup}
+                  onChange={(e) => setBloodGroup(e.target.value)}
+                  required
+                >
+                  <option value="">{t("official.selectBloodGroup")}</option>
+                  {BLOOD_GROUPS.map((group) => (
+                    <option key={group.value} value={group.value}>
+                      {t(group.labelKey)}
+                    </option>
+                  ))}
+                </SelectField>
+
+                <div className="sm:col-span-2">
+                  <Field
+                    label={t("official.address")}
+                    name="address"
+                    placeholder={t("official.addressPlaceholder")}
+                    required
+                  />
+                </div>
               </div>
-            </FormSection>
+            </section>
 
             {/* PHOTO */}
-            <section className="min-w-0 border-t border-slate-200 pt-8">
+
+            <section className="border-t border-slate-200 pt-8">
               <h2 className="text-sm font-semibold text-slate-900">
-                Photo
-                <span className="ml-0.5 font-normal text-rose-500">*</span>
+                {t("official.photo")}{" "}
+                <span className="font-normal text-rose-500">*</span>
               </h2>
 
               <div className="mt-4 flex flex-col gap-5 sm:flex-row sm:items-center">
@@ -684,7 +700,7 @@ const AddOfficialPage = () => {
                     // Blob URL preview; next/image does not apply here.
                     <img
                       src={previewUrl}
-                      alt="Selected official photo"
+                      alt={t("official.selectedPhoto")}
                       className="h-full w-full object-cover"
                     />
                   ) : (
@@ -697,31 +713,30 @@ const AddOfficialPage = () => {
                   )}
                 </div>
 
-                <div className="min-w-0 flex-1">
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
+                <div className="min-w-0">
+                  <label
+                    htmlFor="official-photo"
                     className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 ${FOCUS_RING}`}
                   >
                     <ImageUp size={16} aria-hidden="true" />
-                    {selectedFile ? "Change photo" : "Upload photo"}
-                  </button>
+                    {selectedFile
+                      ? t("official.changePhoto")
+                      : t("official.uploadPhoto")}
+                  </label>
 
-                  <p
-                    className="mt-2 max-w-full truncate text-xs text-slate-500"
-                    title={selectedFile?.name}
-                  >
-                    {selectedFile ? selectedFile.name : "JPG or PNG, up to 5 MB"}
+                  <p className="mt-2 text-xs text-slate-500">
+                    {selectedFile
+                      ? selectedFile.name
+                      : t("official.photoRequirements")}
                   </p>
 
                   <input
-                    ref={fileInputRef}
                     id="official-photo"
                     type="file"
                     name="file"
-                    accept={ACCEPTED_IMAGE_TYPES.join(",")}
+                    accept="image/png,image/jpeg"
                     onChange={handleFileChange}
-                    className="hidden"
+                    className="sr-only"
                   />
                 </div>
               </div>
@@ -729,6 +744,7 @@ const AddOfficialPage = () => {
           </div>
 
           {/* FOOTER */}
+
           <div className="flex flex-col-reverse gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4 sm:flex-row sm:justify-end sm:px-8">
             <button
               type="button"
@@ -736,7 +752,7 @@ const AddOfficialPage = () => {
               disabled={isLoading}
               className={`inline-flex h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-5 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
             >
-              Cancel
+              {t("official.cancel")}
             </button>
 
             <button
@@ -747,12 +763,12 @@ const AddOfficialPage = () => {
               {isLoading ? (
                 <>
                   <Loader2 size={16} className="animate-spin" aria-hidden="true" />
-                  Saving…
+                  {t("official.saving")}
                 </>
               ) : (
                 <>
                   <Plus size={16} aria-hidden="true" />
-                  Add official
+                  {t("official.add")}
                 </>
               )}
             </button>

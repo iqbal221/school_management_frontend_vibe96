@@ -672,7 +672,7 @@ const AddNewTeacherPage = () => {
                 label={t("teacherInfo.contactNumber")}
                 name="contact"
                 type="tel"
-                placeholder={t("teacherInfo.contactPlaceholder")}
+                placeholder={t("teacherInfo.contactNumberPlaceholder")}
                 required
               />
 
@@ -737,7 +737,7 @@ const AddNewTeacherPage = () => {
                   >
                     {selectedFile
                       ? selectedFile.name
-                      : t("teacherInfo.photoHint")}
+                      : t("teacherInfo.photoRequirements")}
                   </p>
 
                   <input
@@ -782,7 +782,7 @@ const AddNewTeacherPage = () => {
               ) : (
                 <>
                   <Plus size={16} aria-hidden="true" />
-                  {t("teacherInfo.submit")}
+                  {t("teacherInfo.addTeacher")}
                 </>
               )}
             </button>
